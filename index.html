@@ -307,16 +307,26 @@
             loadingIndicator.classList.add('show');
 
             try {
+                // Build request with conversation_id if we have one
+                const requestBody = { message: text };
+                if (currentConversationId) {
+                    requestBody.conversation_id = currentConversationId;
+                }
+
                 // Send message to resident (this stores both user and assistant messages)
                 const response = await fetch(`${API_BASE}/residents/${selectedResident.id}/message`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message: text })
+                    body: JSON.stringify(requestBody)
                 });
 
                 const result = await response.json();
                 
                 if (result.success) {
+                    // Update current conversation ID if we got it back
+                    if (result.data.conversation_id) {
+                        currentConversationId = result.data.conversation_id;
+                    }
                     // Add assistant response
                     addMessage('assistant', result.data.message);
                 } else {
@@ -336,12 +346,56 @@
             }
         }
 
+        // Current conversation state
+        let currentConversationId = null;
+
+        // Load conversation history for a resident
+        async function loadConversationHistory(residentId) {
+            try {
+                // First get the resident's conversations
+                const conversationsResponse = await fetch(`${API_BASE}/residents/${residentId}/conversations`);
+                if (!conversationsResponse.ok) throw new Error('Failed to load conversations');
+                
+                const conversationsData = await conversationsResponse.json();
+                const conversations = conversationsData.data || [];
+                
+                // If we have conversations, load the most recent one
+                if (conversations.length > 0) {
+                    const mostRecent = conversations[0];
+                    currentConversationId = mostRecent.id;
+                    
+                    // Load messages for this conversation
+                    const messagesResponse = await fetch(
+                        `${API_BASE}/conversations/${currentConversationId}/messages?limit=50&offset=0`
+                    );
+                    if (!messagesResponse.ok) throw new Error('Failed to load messages');
+                    
+                    const messagesData = await messagesResponse.json();
+                    const messages = messagesData.data || [];
+                    
+                    // Display messages in reverse chronological order (oldest first)
+                    messages.forEach(msg => {
+                        addMessage(msg.role, msg.content);
+                    });
+                } else {
+                    // No existing conversation, create a new one
+                    currentConversationId = null;
+                }
+            } catch (error) {
+                console.error('Error loading conversation history:', error);
+                // Continue without history - just start fresh
+            }
+        }
+
         // Event listeners
-        residentSelect.addEventListener('change', (e) => {
+        residentSelect.addEventListener('change', async (e) => {
             selectedResident = residents.find(r => r.id === e.target.value);
             if (selectedResident) {
                 sendBtn.disabled = false;
-                addMessage('system', `Started conversation with ${selectedResident.name || 'Resident'}`);
+                // Clear chat and load history
+                chatContainer.innerHTML = '';
+                await loadConversationHistory(selectedResident.id);
+                addMessage('system', `Loaded conversation with ${selectedResident.name || 'Resident'}`);
             }
         });
 

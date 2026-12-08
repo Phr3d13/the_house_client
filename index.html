@@ -530,7 +530,7 @@
         }
 
         // Poll for the assistant response linked to this exact user message.
-        async function pollForResponse(userMessageId, conversationId, maxPolls = 60, pollInterval = 500) {
+        async function pollForResponse(userMessageId, conversationId, maxPolls = 240, pollInterval = 500) {
             if (!userMessageId || !conversationId || !selectedResident) {
                 addMessage('system', 'Message was queued, but response tracking information was missing.');
                 return;

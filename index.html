@@ -1,4 +1,4 @@
-<!-- Last updated: 2026-12-08T02:24:00Z -->
+<!-- Last updated: 2026-12-08T02:50:00Z -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -594,13 +594,19 @@
 
         // Modal event listeners
         addResidentBtn.addEventListener('click', () => {
-            modal.style.display = 'flex';
+            console.log('Add Resident button clicked!');
+            openModal();
             residentNameInput.focus();
         });
 
         const closeModal = () => {
             modal.style.display = 'none';
             residentForm.reset();
+        };
+
+        const openModal = () => {
+            console.log('Opening modal...');
+            modal.style.display = 'flex';
         };
 
         closeModalBtn.addEventListener('click', closeModal);

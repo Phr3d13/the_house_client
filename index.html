@@ -475,12 +475,12 @@
             chatContainer.scrollTop = chatContainer.scrollHeight;
         }
 
-        // Send message
+        // Send a House conversation turn. The server returns canonical
+        // persisted rows for both sides; the client never polls Letta directly.
         async function sendMessage() {
             const text = messageInput.value.trim();
             if (!text || !selectedResident || isSending) return;
 
-            // Add user message
             addMessage('user', text);
             messageInput.value = '';
             isSending = true;
@@ -488,41 +488,38 @@
             loadingIndicator.classList.add('show');
 
             try {
-                // Build request with conversation_id if we have one
                 const requestBody = { message: text };
-                if (currentConversationId) {
-                    requestBody.conversation_id = currentConversationId;
-                }
+                if (currentConversationId) requestBody.conversation_id = currentConversationId;
 
-                // Send message to resident (this stores the user message and queues processing)
                 const response = await fetch(`${API_BASE}/residents/${selectedResident.id}/message`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(requestBody)
                 });
-
                 const result = await response.json();
-                
-                if (result.success) {
-                    // Update current conversation ID if we got it back
-                    if (result.data.conversation_id) {
-                        currentConversationId = result.data.conversation_id;
-                    }
-                    
-                    // Match the reply to this exact user message so an older assistant
-                    // response from the same conversation cannot be displayed by mistake.
-                    await pollForResponse(result.data.message_id, currentConversationId);
-                } else {
-                    addMessage('system', `Error: ${result.error}`);
+
+                if (!response.ok || !result.success) {
+                    throw new Error(result.error || `House could not accept the message: ${response.status}`);
                 }
 
-                isSending = false;
-                sendBtn.disabled = false;
-                loadingIndicator.classList.remove('show');
+                const turn = result.data || {};
+                if (turn.user_message?.conversation_id) {
+                    currentConversationId = turn.user_message.conversation_id;
+                }
 
+                if (turn.assistant_message) {
+                    addMessage('assistant', turn.assistant_message.content);
+                } else if (turn.status === 'failed') {
+                    addMessage('system', `Your message is saved, but the resident could not complete the turn: ${turn.error || 'Unknown runtime error'}`);
+                } else if (turn.status === 'stored') {
+                    addMessage('system', turn.error || 'Your message is saved in The House; the resident runtime is unavailable.');
+                } else {
+                    addMessage('system', 'Your message is saved. The resident has not returned a reply yet.');
+                }
             } catch (error) {
                 console.error('Error sending message:', error);
-                addMessage('system', 'Failed to send message');
+                addMessage('system', `Could not confirm the turn: ${error.message}. Reload conversation history before retrying to avoid duplicates.`);
+            } finally {
                 isSending = false;
                 sendBtn.disabled = false;
                 loadingIndicator.classList.remove('show');

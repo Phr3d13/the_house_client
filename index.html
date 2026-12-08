@@ -1,4 +1,4 @@
-<!-- Last updated: 2026-12-08T03:10:00Z -->
+<!-- Last updated: 2026-12-08T03:20:00Z -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -426,8 +426,9 @@
                 const response = await fetch(`${API_BASE}/residents`);
                 if (!response.ok) throw new Error('Failed to load residents');
                 
-                const data = await response.json();
-                residents = data.data || [];
+                const result = await response.json();
+                // The residents are in result.data.data
+                residents = result.data?.data || [];
                 
                 residentSelect.innerHTML = '';
                 if (residents.length === 0) {
@@ -646,11 +647,20 @@
 
                 const result = await response.json();
 
+                console.log('Response status:', response.status);
+                console.log('Response ok:', response.ok);
+                console.log('Response body:', result);
+
                 if (response.ok && (result.success || result.data)) {
                     closeModal();
-                    await loadResidents(); // Reload residents list
-                    // Auto-select the new resident
-                    const newResident = result.data || result;
+                    
+                    // First get the new resident data (it's nested in result.data.data)
+                    const newResident = result.data?.data || result.data || result;
+                    
+                    // Reload residents list
+                    await loadResidents();
+                    
+                    // Auto-select the new resident (use fresh residents list)
                     selectedResident = residents.find(r => r.id === newResident.id);
                     if (selectedResident) {
                         residentSelect.value = selectedResident.id;
@@ -664,7 +674,8 @@
                 }
             } catch (error) {
                 console.error('Error creating resident:', error);
-                alert('Failed to create resident. Check server connection.');
+                const errorMsg = error.message || 'Unknown error';
+                alert(`Failed to create resident. Error: ${errorMsg}\n\nCheck browser console for details.`);
             }
         });
 

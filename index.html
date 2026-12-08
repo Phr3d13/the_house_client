@@ -509,8 +509,9 @@
                         currentConversationId = result.data.conversation_id;
                     }
                     
-                    // Poll for assistant response (resident manager processes asynchronously)
-                    await pollForResponse();
+                    // Match the reply to this exact user message so an older assistant
+                    // response from the same conversation cannot be displayed by mistake.
+                    await pollForResponse(result.data.message_id, currentConversationId);
                 } else {
                     addMessage('system', `Error: ${result.error}`);
                 }
@@ -528,23 +529,32 @@
             }
         }
 
-        // Poll for assistant response from the responses endpoint
-        async function pollForResponse(maxPolls = 20, pollInterval = 500) {
+        // Poll for the assistant response linked to this exact user message.
+        async function pollForResponse(userMessageId, conversationId, maxPolls = 60, pollInterval = 500) {
+            if (!userMessageId || !conversationId || !selectedResident) {
+                addMessage('system', 'Message was queued, but response tracking information was missing.');
+                return;
+            }
+
+            const residentId = selectedResident.id;
             for (let i = 0; i < maxPolls; i++) {
+                // Stop polling if the user switches residents while this request is pending.
+                if (!selectedResident || selectedResident.id !== residentId) return;
+
                 try {
-                    const response = await fetch(`${API_BASE}/residents/${selectedResident.id}/responses`);
-                    if (!response.ok) {
-                        await new Promise(resolve => setTimeout(resolve, pollInterval));
-                        continue;
-                    }
-                    
-                    const data = await response.json();
-                    const conversationResponses = data.data?.conversation_responses || [];
-                    
-                    // Find the most recent assistant response (not from this session's user messages)
-                    // The last response in the array is the most recent
-                    const assistantResponse = conversationResponses.slice().reverse().find(msg => msg.role === 'assistant');
-                    
+                    const params = new URLSearchParams({ conversation_id: conversationId });
+                    const response = await fetch(
+                        `${API_BASE}/residents/${residentId}/responses?${params.toString()}`
+                    );
+                    if (!response.ok) throw new Error(`Response polling failed: ${response.status}`);
+
+                    const result = await response.json();
+                    const messages = result.data?.conversation_responses || [];
+                    const assistantResponse = messages.find(message =>
+                        message.role === 'assistant' &&
+                        message.metadata?.reply_to_message_id === userMessageId
+                    );
+
                     if (assistantResponse) {
                         addMessage('assistant', assistantResponse.content);
                         return;
@@ -552,12 +562,10 @@
                 } catch (error) {
                     console.error('Error polling for response:', error);
                 }
-                
-                // Wait before polling again
+
                 await new Promise(resolve => setTimeout(resolve, pollInterval));
             }
-            
-            // Timeout - show system message
+
             addMessage('system', 'Response timeout - message was sent but no reply received');
         }
 

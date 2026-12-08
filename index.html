@@ -494,7 +494,7 @@
                     requestBody.conversation_id = currentConversationId;
                 }
 
-                // Send message to resident (this stores both user and assistant messages)
+                // Send message to resident (this stores the user message and queues processing)
                 const response = await fetch(`${API_BASE}/residents/${selectedResident.id}/message`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -508,8 +508,9 @@
                     if (result.data.conversation_id) {
                         currentConversationId = result.data.conversation_id;
                     }
-                    // Add assistant response
-                    addMessage('assistant', result.data.message);
+                    
+                    // Poll for assistant response (resident manager processes asynchronously)
+                    await pollForResponse();
                 } else {
                     addMessage('system', `Error: ${result.error}`);
                 }
@@ -525,6 +526,39 @@
                 sendBtn.disabled = false;
                 loadingIndicator.classList.remove('show');
             }
+        }
+
+        // Poll for assistant response from the responses endpoint
+        async function pollForResponse(maxPolls = 20, pollInterval = 500) {
+            for (let i = 0; i < maxPolls; i++) {
+                try {
+                    const response = await fetch(`${API_BASE}/residents/${selectedResident.id}/responses`);
+                    if (!response.ok) {
+                        await new Promise(resolve => setTimeout(resolve, pollInterval));
+                        continue;
+                    }
+                    
+                    const data = await response.json();
+                    const conversationResponses = data.data?.conversation_responses || [];
+                    
+                    // Find the most recent assistant response (not from this session's user messages)
+                    // The last response in the array is the most recent
+                    const assistantResponse = conversationResponses.slice().reverse().find(msg => msg.role === 'assistant');
+                    
+                    if (assistantResponse) {
+                        addMessage('assistant', assistantResponse.content);
+                        return;
+                    }
+                } catch (error) {
+                    console.error('Error polling for response:', error);
+                }
+                
+                // Wait before polling again
+                await new Promise(resolve => setTimeout(resolve, pollInterval));
+            }
+            
+            // Timeout - show system message
+            addMessage('system', 'Response timeout - message was sent but no reply received');
         }
 
         // Current conversation state

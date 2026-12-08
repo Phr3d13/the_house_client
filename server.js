@@ -1,64 +1,125 @@
-import http from 'http';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import http from 'node:http';
+import https from 'node:https';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const PORT = Number.parseInt(process.env.CLIENT_PORT || '9008', 10);
+const HOST = process.env.CLIENT_HOST || '127.0.0.1';
+const API_TARGET = new URL(process.env.HOUSE_API_URL || 'http://127.0.0.1:8000');
 
-const PORT = 9008;
-const HTML_PATH = path.join(__dirname, 'index.html');
+if (!['http:', 'https:'].includes(API_TARGET.protocol) || API_TARGET.pathname !== '/' || API_TARGET.search || API_TARGET.hash) {
+  throw new Error('HOUSE_API_URL must be an HTTP(S) origin, for example http://127.0.0.1:8000');
+}
 
+const apiTransport = API_TARGET.protocol === 'https:' ? https : http;
 const mimeTypes = {
-  '.html': 'text/html',
-  '.css': 'text/css',
-  '.js': 'application/javascript',
-  '.json': 'application/json',
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml',
 };
 
-const server = http.createServer((req, res) => {
-  // Always serve the main HTML file
-  if (req.url === '/' || req.url === '/index.html') {
-    res.writeHead(200, { 'Content-Type': 'text/html' });
-    fs.readFile(HTML_PATH, 'utf8', (err, data) => {
-      if (err) {
-        res.writeHead(500);
-        res.end('Error loading client');
-        return;
-      }
-      res.end(data);
-    });
+function isAllowedClientOrigin(origin) {
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
+    return localHost && parsed.protocol === 'http:' && parsed.port === String(PORT);
+  } catch {
+    return false;
+  }
+}
+
+function proxyApiRequest(req, res) {
+  if (!isAllowedClientOrigin(req.headers.origin)) {
+    res.writeHead(403, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ success: false, error: 'Client origin is not allowed' }));
     return;
   }
 
-  // Serve static assets
-  const ext = path.extname(req.url);
-  const contentType = mimeTypes[ext] || 'text/plain';
-  const assetPath = path.join(__dirname, req.url);
+  const headers = { ...req.headers };
+  for (const name of ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']) {
+    delete headers[name];
+  }
+  headers.host = API_TARGET.host;
+  // Validate the browser's local origin above, then present the matching
+  // upstream origin required by the House server's same-origin auth checks.
+  if (req.headers.origin) headers.origin = API_TARGET.origin;
+  else delete headers.origin;
 
-  fs.access(assetPath, fs.constants.R_OK, (err) => {
-    if (err) {
-      res.writeHead(404);
-      res.end('Not found');
-      return;
-    }
-
-    fs.readFile(assetPath, (err, data) => {
-      if (err) {
-        res.writeHead(500);
-        res.end('Error reading file');
-        return;
-      }
-
-      res.writeHead(200, { 'Content-Type': contentType });
-      res.end(data);
-    });
+  const upstream = apiTransport.request({
+    protocol: API_TARGET.protocol,
+    hostname: API_TARGET.hostname,
+    port: API_TARGET.port || (API_TARGET.protocol === 'https:' ? 443 : 80),
+    method: req.method,
+    path: req.url,
+    headers,
+  }, upstreamResponse => {
+    const responseHeaders = { ...upstreamResponse.headers };
+    delete responseHeaders.connection;
+    res.writeHead(upstreamResponse.statusCode || 502, responseHeaders);
+    upstreamResponse.pipe(res);
   });
+
+  upstream.on('error', error => {
+    if (!res.headersSent) {
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: false, error: 'Could not reach The House server', detail: error.message }));
+    } else {
+      res.destroy(error);
+    }
+  });
+  req.pipe(upstream);
+}
+
+const server = http.createServer(async (req, res) => {
+  let pathname;
+  try {
+    pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+  } catch {
+    res.writeHead(400);
+    res.end('Bad request');
+    return;
+  }
+
+  if (pathname.startsWith('/api/')) {
+    proxyApiRequest(req, res);
+    return;
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { Allow: 'GET, HEAD' });
+    res.end('Method not allowed');
+    return;
+  }
+
+  const relativePath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+  const assetPath = path.resolve(__dirname, relativePath);
+  if (assetPath !== __dirname && !assetPath.startsWith(__dirname + path.sep)) {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return;
+  }
+
+  try {
+    const data = await fs.readFile(assetPath);
+    const contentType = mimeTypes[path.extname(assetPath).toLowerCase()] || 'application/octet-stream';
+    res.writeHead(200, { 'Content-Type': contentType, 'X-Content-Type-Options': 'nosniff' });
+    if (req.method === 'HEAD') res.end();
+    else res.end(data);
+  } catch (error) {
+    res.writeHead(error.code === 'ENOENT' ? 404 : 500, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end(error.code === 'ENOENT' ? 'Not found' : 'Could not read client file');
+  }
 });
 
-server.listen(PORT, () => {
-  console.log(`The House Client UI running on http://localhost:${PORT}`);
+server.listen(PORT, HOST, () => {
+  console.log(`The House Client running at http://localhost:${PORT}`);
+  console.log(`Proxying /api/* to ${API_TARGET.origin}`);
 });

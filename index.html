@@ -526,46 +526,6 @@
             }
         }
 
-        // Poll for the assistant response linked to this exact user message.
-        async function pollForResponse(userMessageId, conversationId, maxPolls = 240, pollInterval = 500) {
-            if (!userMessageId || !conversationId || !selectedResident) {
-                addMessage('system', 'Message was queued, but response tracking information was missing.');
-                return;
-            }
-
-            const residentId = selectedResident.id;
-            for (let i = 0; i < maxPolls; i++) {
-                // Stop polling if the user switches residents while this request is pending.
-                if (!selectedResident || selectedResident.id !== residentId) return;
-
-                try {
-                    const params = new URLSearchParams({ conversation_id: conversationId });
-                    const response = await fetch(
-                        `${API_BASE}/residents/${residentId}/responses?${params.toString()}`
-                    );
-                    if (!response.ok) throw new Error(`Response polling failed: ${response.status}`);
-
-                    const result = await response.json();
-                    const messages = result.data?.conversation_responses || [];
-                    const assistantResponse = messages.find(message =>
-                        message.role === 'assistant' &&
-                        message.metadata?.reply_to_message_id === userMessageId
-                    );
-
-                    if (assistantResponse) {
-                        addMessage('assistant', assistantResponse.content);
-                        return;
-                    }
-                } catch (error) {
-                    console.error('Error polling for response:', error);
-                }
-
-                await new Promise(resolve => setTimeout(resolve, pollInterval));
-            }
-
-            addMessage('system', 'Response timeout - message was sent but no reply received');
-        }
-
         // Current conversation state
         let currentConversationId = null;
 

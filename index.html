@@ -785,8 +785,17 @@
                     selectedResident = residents.find(r => r.id === newResident.id);
                     if (selectedResident) {
                         residentSelect.value = selectedResident.id;
+                        const revision = ++residentSelectionRevision;
+                        currentConversationId = null;
+                        isLoadingResident = true;
+                        sendBtn.disabled = true;
                         chatContainer.innerHTML = '';
-                        addMessage('system', `Created and selected resident: ${name}`);
+                        await loadConversationHistory(selectedResident.id, revision);
+                        if (revision === residentSelectionRevision) {
+                            isLoadingResident = false;
+                            addMessage('system', `Created and selected resident: ${name}`);
+                            sendBtn.disabled = !messageInput.value.trim() || isSending;
+                        }
                     }
                     alert(`Resident "${name}" created successfully!`);
                 } else {

@@ -648,7 +648,7 @@
                     currentConversationId = mostRecent.id;
                     
                     // Load messages for this conversation
-                    const messagesResponse = await fetch(
+                    const messagesResponse = await apiFetch(
                         `${API_BASE}/conversations/${currentConversationId}/messages?limit=50&offset=0`
                     );
                     if (!messagesResponse.ok) throw new Error('Failed to load messages');

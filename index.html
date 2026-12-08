@@ -1,3 +1,4 @@
+<!-- Last updated: 2026-12-08T02:24:00Z -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -158,6 +159,28 @@
             cursor: not-allowed;
         }
 
+        .resident-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 20px;
+            background: #1a1a1a;
+            border-bottom: 1px solid #333;
+        }
+
+        .resident-header h2 {
+            font-size: 16px;
+            font-weight: 600;
+            color: #fff;
+            margin: 0;
+        }
+
+        .resident-header button#add-resident-btn {
+            padding: 8px 16px;
+            font-size: 14px;
+            min-width: auto;
+        }
+
         .resident-selector {
             background: #1a1a1a;
             padding: 12px 20px;
@@ -195,6 +218,118 @@
             40% { content: ".."; }
             60% { content: "..."; }
         }
+
+        /* Modal Styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: #1a1a1a;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 500px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 20px;
+            border-bottom: 1px solid #333;
+        }
+
+        .modal-header h3 {
+            margin: 0;
+            font-size: 18px;
+            color: #fff;
+        }
+
+        .modal-close {
+            background: transparent;
+            color: #aaa;
+            border: none;
+            font-size: 28px;
+            font-weight: 300;
+            cursor: pointer;
+            padding: 0;
+            min-width: auto;
+            line-height: 1;
+        }
+
+        .modal-close:hover {
+            color: #fff;
+        }
+
+        .modal-body {
+            padding: 20px;
+        }
+
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+            padding: 16px 20px;
+            border-top: 1px solid #333;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 14px;
+            color: #aaa;
+            font-weight: 500;
+        }
+
+        .form-group input,
+        .form-group textarea {
+            width: 100%;
+            background: #2d2d2d;
+            border: 1px solid #444;
+            border-radius: 8px;
+            color: #e0e0e0;
+            padding: 10px 12px;
+            font-family: inherit;
+            font-size: 14px;
+            resize: vertical;
+        }
+
+        .form-group input:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #1f6feb;
+        }
+
+        .btn-primary {
+            background: #1f6feb;
+        }
+
+        .btn-primary:hover {
+            background: #3b82f6;
+        }
+
+        .btn-secondary {
+            background: #444;
+            color: #e0e0e0;
+        }
+
+        .btn-secondary:hover {
+            background: #555;
+        }
     </style>
 </head>
 <body>
@@ -206,10 +341,44 @@
         </div>
     </div>
 
+    <div class="resident-header">
+        <h2>Residents</h2>
+        <button id="add-resident-btn">+ Add Resident</button>
+    </div>
     <div class="resident-selector">
         <select id="resident-select">
             <option value="">Loading residents...</option>
         </select>
+    </div>
+
+    <!-- Add Resident Modal -->
+    <div class="modal" id="add-resident-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Add New Resident</h3>
+                <button class="modal-close" id="close-modal-btn">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="resident-form">
+                    <div class="form-group">
+                        <label for="resident-name">Name</label>
+                        <input type="text" id="resident-name" required placeholder="e.g., Jarvis">
+                    </div>
+                    <div class="form-group">
+                        <label for="resident-system-prompt">System Prompt</label>
+                        <textarea id="resident-system-prompt" rows="4" required placeholder="You are a helpful AI assistant..."></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="resident-state">Initial State (JSON)</label>
+                        <textarea id="resident-state" rows="3" placeholder='{"character": "helpful", "mood": "neutral"}'></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary" id="cancel-btn">Cancel</button>
+                <button class="btn-primary" id="create-resident-btn">Create Resident</button>
+            </div>
+        </div>
     </div>
 
     <div class="loading-indicator" id="loading-indicator">Assistant is thinking</div>
@@ -226,7 +395,7 @@
     </div>
 
     <script>
-        const API_BASE = 'http://localhost:9007/api/v1'; // The House server
+        const API_BASE = 'http://localhost:8000/api/v1'; // The House server (default: 8000, tests use 9007)
 
         // State
         let residents = [];
@@ -239,6 +408,17 @@
         const messageInput = document.getElementById('message-input');
         const sendBtn = document.getElementById('send-btn');
         const loadingIndicator = document.getElementById('loading-indicator');
+        
+        // Add Resident button and modal elements
+        const addResidentBtn = document.getElementById('add-resident-btn');
+        const modal = document.getElementById('add-resident-modal');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const cancelBtn = document.getElementById('cancel-btn');
+        const createResidentBtn = document.getElementById('create-resident-btn');
+        const residentForm = document.getElementById('resident-form');
+        const residentNameInput = document.getElementById('resident-name');
+        const residentSystemPromptInput = document.getElementById('resident-system-prompt');
+        const residentStateInput = document.getElementById('resident-state');
 
         // Load residents on startup
         async function loadResidents() {
@@ -411,6 +591,74 @@
         });
 
         sendBtn.addEventListener('click', sendMessage);
+
+        // Modal event listeners
+        addResidentBtn.addEventListener('click', () => {
+            modal.style.display = 'flex';
+            residentNameInput.focus();
+        });
+
+        const closeModal = () => {
+            modal.style.display = 'none';
+            residentForm.reset();
+        };
+
+        closeModalBtn.addEventListener('click', closeModal);
+        cancelBtn.addEventListener('click', closeModal);
+
+        // Close modal when clicking outside
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeModal();
+        });
+
+        // Create resident form handler
+        createResidentBtn.addEventListener('click', async () => {
+            const name = residentNameInput.value.trim();
+            const systemPrompt = residentSystemPromptInput.value.trim();
+            
+            if (!name || !systemPrompt) {
+                alert('Please fill in all required fields');
+                return;
+            }
+
+            let state = {};
+            if (residentStateInput.value.trim()) {
+                try {
+                    state = JSON.parse(residentStateInput.value.trim());
+                } catch (e) {
+                    alert('Invalid JSON in state field');
+                    return;
+                }
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/residents`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, system_prompt: systemPrompt, state })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    closeModal();
+                    await loadResidents(); // Reload residents list
+                    // Auto-select the new resident
+                    selectedResident = residents.find(r => r.id === result.data.id);
+                    if (selectedResident) {
+                        residentSelect.value = selectedResident.id;
+                        chatContainer.innerHTML = '';
+                        addMessage('system', `Created and selected resident: ${name}`);
+                    }
+                    alert(`Resident "${name}" created successfully!`);
+                } else {
+                    alert(`Failed to create resident: ${result.error}`);
+                }
+            } catch (error) {
+                console.error('Error creating resident:', error);
+                alert('Failed to create resident. Check server connection.');
+            }
+        });
 
         // Initialize
         loadResidents();

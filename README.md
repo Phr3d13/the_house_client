@@ -1,69 +1,64 @@
 # The House Client
 
-A simple web-based chat interface for The House AI residents.
+A local web client for The House AI residents.
 
 ## Features
 
-- View and select residents
-- Add new residents (with name, system prompt, and initial state)
-- Send messages to residents
-- View conversation history
-- Clean, dark-themed UI
+- Authenticates with the House owner key and receives an HttpOnly session cookie.
+- Lists and selects House residents.
+- Creates residents.
+- Sends resident messages through the House conversation API.
+- Loads canonical House conversation history.
+- Keeps resident identity, conversation history, and persistence on the House server.
 
-## Setup
+## Requirements
 
-The client connects to a running The House server (default: `http://localhost:8000`).
+- Node.js 20 or newer.
+- A running The House server, normally at `http://127.0.0.1:8000`.
+- `HOUSE_OWNER_API_KEY` configured on the House server before it starts.
 
-### Starting the Client
+## Start
+
+Start The House server first. Then, from this repository:
 
 ```bash
 node server.js
 ```
 
-Then open http://localhost:9008 in your browser.
+Open **http://localhost:9008**.
+
+The client server listens on loopback by default and proxies browser `/api/*` requests to The House server. This keeps browser requests same-origin, so the House authentication cookie remains HttpOnly and the browser does not need direct cross-origin access to the API.
 
 ## Configuration
 
-Edit `index.html` to change the API base URL:
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CLIENT_HOST` | `127.0.0.1` | Interface on which the client listens. |
+| `CLIENT_PORT` | `9008` | Client web port. |
+| `HOUSE_API_URL` | `http://127.0.0.1:8000` | House API origin to proxy to. |
 
-```javascript
-const API_BASE = 'http://localhost:8000/api/v1';
+Example for a House server on another local port:
+
+```bash
+HOUSE_API_URL=http://127.0.0.1:8010 node server.js
 ```
 
-**Note:** When running tests, the server may use port 9007. Update `API_BASE` accordingly.
+The browser asks for the owner key when no valid session exists. The key is submitted only to `/api/auth/login`, cleared from the input after successful login, and is not stored in localStorage or sessionStorage. The House server issues an eight-hour HttpOnly session cookie. Use **Sign out** to revoke the session.
 
-## Current Status
+If sign-in reports that owner authentication is not configured, configure `HOUSE_OWNER_API_KEY` on the House server and restart it. The client does not create or manage the server's owner key.
 
-**Working:**
-- ✅ Resident listing
-- ✅ Add new residents
-- ✅ Message sending (stored as memories)
-- ✅ Clean chat UI
+## API behavior
 
-**TODO:**
-- 🔄 Runtime message endpoint (send message + get response)
-- 🔄 WebSocket for real-time streaming
-- 🔄 Conversation history loading (partially working)
+The browser uses same-origin paths:
 
-## Architecture
+- `/api/auth/session`, `/api/auth/login`, `/api/auth/logout`
+- `/api/v1/residents`
+- `/api/v1/residents/:id/message`
+- `/api/v1/residents/:id/conversations`
+- `/api/v1/conversations/:id/messages`
 
-```
-┌─────────────────┐
-│   Web Browser   │
-│   (Port 9008)   │
-└────────┬────────┘
-         │ HTTP
-         ▼
-┌─────────────────┐
-│ The House API   │
-│ (Port 8000)     │
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────┐
-│  Letta Runtime  │
-│  (residents)    │
-└─────────────────┘
-```
+The client does not connect to Letta directly. House remains authoritative for resident identity and conversation history.
 
-**Note:** Test runs may use port 9007 instead.
+## Network boundary
+
+By default, the client listens only on `127.0.0.1`. Do not expose this development proxy to an untrusted network. If remote access is needed, put it behind a properly configured HTTPS reverse proxy and review the deployment's origin, cookie, and network-access settings.

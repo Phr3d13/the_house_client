@@ -330,14 +330,42 @@
         .btn-secondary:hover {
             background: #555;
         }
+
+        .header-actions { display: flex; align-items: center; gap: 14px; }
+        .header-actions button { min-width: auto; padding: 7px 12px; font-size: 13px; }
+        .login-error { color: #ff6b6b; font-size: 13px; margin-top: 10px; white-space: pre-wrap; }
+        .login-help { color: #aaa; font-size: 13px; line-height: 1.5; margin-bottom: 16px; }
+        .login-required { display: flex; }
     </style>
 </head>
 <body>
     <div class="header">
         <h1>The House</h1>
-        <div class="status-indicator">
-            <div class="status-dot"></div>
-            <span id="connection-status">Connected</span>
+        <div class="header-actions">
+            <div class="status-indicator">
+                <div class="status-dot"></div>
+                <span id="connection-status">Checking session...</span>
+            </div>
+            <button class="btn-secondary" id="logout-btn" type="button">Sign out</button>
+        </div>
+    </div>
+
+    <div class="modal login-required" id="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-title">
+        <div class="modal-content">
+            <div class="modal-header"><h3 id="login-title">Unlock The House</h3></div>
+            <div class="modal-body">
+                <p class="login-help">Enter the House owner key configured on your House server. The key is used only to create a secure session; it is not saved in this browser.</p>
+                <form id="login-form">
+                    <div class="form-group">
+                        <label for="owner-api-key">House owner key</label>
+                        <input type="password" id="owner-api-key" autocomplete="current-password" required>
+                    </div>
+                    <div class="login-error" id="login-error" role="alert"></div>
+                    <div class="modal-footer" style="padding:16px 0 0;border:0">
+                        <button class="btn-primary" id="login-btn" type="submit">Sign in</button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
 
@@ -395,7 +423,7 @@
     </div>
 
     <script>
-        const API_BASE = 'http://localhost:8000/api/v1'; // The House server (default: 8000, tests use 9007)
+        const API_BASE = '/api/v1'; // Same-origin API proxy; the client server forwards requests to The House.
 
         // State
         let residents = [];
@@ -419,11 +447,86 @@
         const residentNameInput = document.getElementById('resident-name');
         const residentSystemPromptInput = document.getElementById('resident-system-prompt');
         const residentStateInput = document.getElementById('resident-state');
+        const loginModal = document.getElementById('login-modal');
+        const loginForm = document.getElementById('login-form');
+        const ownerApiKeyInput = document.getElementById('owner-api-key');
+        const loginError = document.getElementById('login-error');
+        const loginButton = document.getElementById('login-btn');
+        const logoutButton = document.getElementById('logout-btn');
+        const connectionStatus = document.getElementById('connection-status');
+        let loginResolver = null;
+
+        function requestLogin(message = '') {
+            loginError.textContent = message;
+            loginModal.style.display = 'flex';
+            ownerApiKeyInput.focus();
+            return new Promise(resolve => { loginResolver = resolve; });
+        }
+
+        async function checkSession() {
+            const response = await fetch('/api/auth/session', { credentials: 'same-origin' });
+            if (!response.ok) throw new Error(`Could not check House session (${response.status})`);
+            const result = await response.json();
+            return result.data?.authenticated === true;
+        }
+
+        async function apiFetch(url, options = {}) {
+            let response = await fetch(url, { ...options, credentials: 'same-origin' });
+            if (response.status === 401) {
+                const authenticated = await requestLogin('Your House session expired. Sign in again.');
+                if (!authenticated) throw new Error('Authentication is required.');
+                response = await fetch(url, { ...options, credentials: 'same-origin' });
+            }
+            return response;
+        }
+
+        loginForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            const apiKey = ownerApiKeyInput.value;
+            if (!apiKey) return;
+            loginButton.disabled = true;
+            loginError.textContent = 'Signing in...';
+            try {
+                const response = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ api_key: apiKey })
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || result.success !== true) {
+                    throw new Error(result.error || `Sign-in failed (${response.status})`);
+                }
+                ownerApiKeyInput.value = '';
+                loginModal.style.display = 'none';
+                connectionStatus.textContent = 'Authenticated';
+                const resolveLogin = loginResolver;
+                loginResolver = null;
+                if (resolveLogin) resolveLogin(true);
+            } catch (error) {
+                loginError.textContent = error.message;
+            } finally {
+                loginButton.disabled = false;
+            }
+        });
+
+        logoutButton.addEventListener('click', async () => {
+            try {
+                await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+            } finally {
+                connectionStatus.textContent = 'Signed out';
+                residents = [];
+                selectedResident = null;
+                residentSelect.innerHTML = '<option value="">Sign in to load residents</option>';
+                sendBtn.disabled = true;
+                await requestLogin('You have signed out.');
+            }
+        });
 
         // Load residents on startup
         async function loadResidents() {
             try {
-                const response = await fetch(`${API_BASE}/residents`);
+                const response = await apiFetch(`${API_BASE}/residents`);
                 if (!response.ok) throw new Error('Failed to load residents');
                 
                 const result = await response.json();
@@ -491,7 +594,7 @@
                 const requestBody = { message: text };
                 if (currentConversationId) requestBody.conversation_id = currentConversationId;
 
-                const response = await fetch(`${API_BASE}/residents/${selectedResident.id}/message`, {
+                const response = await apiFetch(`${API_BASE}/residents/${selectedResident.id}/message`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(requestBody)
@@ -533,7 +636,7 @@
         async function loadConversationHistory(residentId) {
             try {
                 // First get the resident's conversations
-                const conversationsResponse = await fetch(`${API_BASE}/residents/${residentId}/conversations`);
+                const conversationsResponse = await apiFetch(`${API_BASE}/residents/${residentId}/conversations`);
                 if (!conversationsResponse.ok) throw new Error('Failed to load conversations');
                 
                 const conversationsData = await conversationsResponse.json();
@@ -638,7 +741,7 @@
             }
 
             try {
-                const response = await fetch(`${API_BASE}/residents`, {
+                const response = await apiFetch(`${API_BASE}/residents`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ name, system_prompt: systemPrompt, state })
@@ -678,8 +781,24 @@
             }
         });
 
-        // Initialize
-        loadResidents();
+        // Initialize only after the House owner session is established.
+        (async () => {
+            try {
+                if (!(await checkSession())) {
+                    const authenticated = await requestLogin();
+                    if (!authenticated) return;
+                } else {
+                    connectionStatus.textContent = 'Authenticated';
+                }
+                await loadResidents();
+            } catch (error) {
+                console.error('House connection error:', error);
+                connectionStatus.textContent = 'Server unavailable';
+                residentSelect.innerHTML = '<option value="">House server unavailable</option>';
+                loginError.textContent = error.message;
+                loginModal.style.display = 'flex';
+            }
+        })();
     </script>
 </body>
 </html>

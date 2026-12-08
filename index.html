@@ -1,4 +1,4 @@
-<!-- Last updated: 2026-12-08T02:50:00Z -->
+<!-- Last updated: 2026-12-08T03:10:00Z -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -646,11 +646,12 @@
 
                 const result = await response.json();
 
-                if (result.success) {
+                if (response.ok && (result.success || result.data)) {
                     closeModal();
                     await loadResidents(); // Reload residents list
                     // Auto-select the new resident
-                    selectedResident = residents.find(r => r.id === result.data.id);
+                    const newResident = result.data || result;
+                    selectedResident = residents.find(r => r.id === newResident.id);
                     if (selectedResident) {
                         residentSelect.value = selectedResident.id;
                         chatContainer.innerHTML = '';
@@ -658,7 +659,8 @@
                     }
                     alert(`Resident "${name}" created successfully!`);
                 } else {
-                    alert(`Failed to create resident: ${result.error}`);
+                    const errorMessage = result.error || result.message || 'Unknown error';
+                    alert(`Failed to create resident: ${errorMessage}`);
                 }
             } catch (error) {
                 console.error('Error creating resident:', error);

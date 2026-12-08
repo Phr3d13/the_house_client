@@ -538,6 +538,7 @@
                 residentSelect.innerHTML = '';
                 if (residents.length === 0) {
                     residentSelect.innerHTML = '<option value="">No residents found</option>';
+                    showEmptyState('No residents yet. Create a resident to get started.');
                     return;
                 }
 
@@ -559,7 +560,9 @@
                     await loadConversationHistory(selectedResident.id, revision);
                     if (revision === residentSelectionRevision) {
                         isLoadingResident = false;
-                        addMessage('system', `Loaded conversation with ${selectedResident.name || 'Resident'}`);
+                        if (!currentConversationId) {
+                            showEmptyState('No conversation yet. Send a message to start one.');
+                        }
                         sendBtn.disabled = !messageInput.value.trim() || isSending;
                     }
                 }
@@ -569,8 +572,19 @@
             }
         }
 
+        // Render a non-conversational empty state; this is UI, not history.
+        function showEmptyState(content) {
+            chatContainer.innerHTML = '';
+            const emptyState = document.createElement('div');
+            emptyState.className = 'chat-empty-state';
+            emptyState.textContent = content;
+            emptyState.style.cssText = 'padding: 32px 20px; text-align: center; color: #888;';
+            chatContainer.appendChild(emptyState);
+        }
+
         // Add message to chat
         function addMessage(role, content) {
+            chatContainer.querySelector('.chat-empty-state')?.remove();
             const messageDiv = document.createElement('div');
             messageDiv.className = `message ${role}`;
             
@@ -672,7 +686,14 @@
                     const messagesData = await messagesResponse.json();
                     if (revision !== residentSelectionRevision || selectedResident?.id !== residentId) return;
                     currentConversationId = conversationId;
-                    (messagesData.data || []).forEach(msg => addMessage(msg.role, msg.content));
+                    const messages = messagesData.data || [];
+                    if (messages.length > 0) {
+                        messages.forEach(msg => addMessage(msg.role, msg.content));
+                    } else {
+                        showEmptyState('This conversation is empty. Send a message to begin.');
+                    }
+                } else {
+                    showEmptyState('No conversation yet. Send a message to start one.');
                 }
             } catch (error) {
                 if (revision !== residentSelectionRevision) return;
@@ -696,7 +717,9 @@
             await loadConversationHistory(selectedResident.id, revision);
             if (revision === residentSelectionRevision) {
                 isLoadingResident = false;
-                addMessage('system', `Loaded conversation with ${selectedResident.name || 'Resident'}`);
+                if (!currentConversationId) {
+                    showEmptyState('No conversation yet. Send a message to start one.');
+                }
                 sendBtn.disabled = !messageInput.value.trim() || isSending;
             }
         });
@@ -793,7 +816,9 @@
                         await loadConversationHistory(selectedResident.id, revision);
                         if (revision === residentSelectionRevision) {
                             isLoadingResident = false;
-                            addMessage('system', `Created and selected resident: ${name}`);
+                            if (!currentConversationId) {
+                                showEmptyState('Resident created. Send a message to start a conversation.');
+                            }
                             sendBtn.disabled = !messageInput.value.trim() || isSending;
                         }
                     }

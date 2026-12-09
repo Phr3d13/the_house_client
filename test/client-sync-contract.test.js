@@ -28,8 +28,10 @@ test('client avoids overlapping synchronization requests', () => {
   assert.match(script, /conversationSyncInFlight = false/);
 });
 
-test('client does not poll while hidden, sending, or changing residents', () => {
-  assert.match(script, /if \(document\.hidden \|\| isSending \|\| isLoadingResident \|\| !selectedResident \|\| conversationSyncInFlight\) return/);
+test('client keeps polling shared activity during local sends', () => {
+  assert.match(script, /Continue polling during a local send/);
+  assert.match(script, /if \(document\.hidden \|\| isLoadingResident \|\| !selectedResident \|\| conversationSyncInFlight\) return/);
+  assert.doesNotMatch(script, /if \(document\.hidden \|\| isSending \|\| isLoadingResident \|\| !selectedResident \|\| conversationSyncInFlight\) return/);
 });
 
 test('messages are deduplicated by canonical House message ID', () => {

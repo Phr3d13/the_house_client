@@ -34,7 +34,7 @@ test('client does not poll while hidden, sending, or changing residents', () => 
 
 test('messages are deduplicated by canonical House message ID', () => {
   assert.match(script, /data-message-id/);
-  assert.match(script, /existing\.dataset\.messageId === messageId/);
+  assert.match(script, /element\.dataset\.messageId === messageId/);
   assert.match(script, /addMessage\(message\.role, message\.content, message\.id\)/);
 });
 

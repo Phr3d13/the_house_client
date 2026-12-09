@@ -409,7 +409,7 @@
         </div>
     </div>
 
-    <div class="loading-indicator" id="loading-indicator">Assistant is thinking</div>
+    <div class="loading-indicator" id="loading-indicator">The resident is forming a response</div>
 
     <div class="chat-container" id="chat-container">
         <div class="message system">
@@ -716,7 +716,9 @@
         // Reconcile this browser with the shared House conversation snapshot.
         // This is read-only polling of House state, never a direct Letta request.
         async function syncConversationState() {
-            if (document.hidden || isSending || isLoadingResident || !selectedResident || conversationSyncInFlight) return;
+            // Continue polling during a local send so this window can observe turns
+            // initiated elsewhere. Canonical message IDs prevent duplicate rows.
+            if (document.hidden || isLoadingResident || !selectedResident || conversationSyncInFlight) return;
             const residentId = selectedResident.id;
             const revision = residentSelectionRevision;
             conversationSyncInFlight = true;

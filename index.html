@@ -679,7 +679,7 @@
             // during this load reuse the previous resident's conversation ID.
             currentConversationId = null;
             try {
-                const conversationsResponse = await apiFetch(`${API_BASE}/residents/${residentId}/conversations`);
+                const conversationsResponse = await apiFetch(`${API_BASE}/residents/${residentId}/conversations`, { cache: 'no-store' });
                 if (!conversationsResponse.ok) throw new Error('Failed to load conversations');
                 const conversationsData = await conversationsResponse.json();
                 if (revision !== residentSelectionRevision || selectedResident?.id !== residentId) return;
@@ -688,7 +688,8 @@
                 if (conversations.length > 0) {
                     const conversationId = conversations[0].id;
                     const stateResponse = await apiFetch(
-                        `${API_BASE}/conversations/${conversationId}/state?limit=100`
+                        `${API_BASE}/conversations/${conversationId}/state?limit=100`,
+                        { cache: 'no-store' }
                     );
                     if (!stateResponse.ok) throw new Error('Failed to load conversation state');
                     const stateResult = await stateResponse.json();
@@ -738,7 +739,7 @@
                     currentConversationId = latestConversation.id;
                     chatContainer.innerHTML = '';
                 }
-                const stateResponse = await apiFetch(`${API_BASE}/conversations/${latestConversation.id}/state?limit=100`);
+                const stateResponse = await apiFetch(`${API_BASE}/conversations/${latestConversation.id}/state?limit=100`, { cache: 'no-store' });
                 if (!stateResponse.ok) throw new Error(`Conversation state refresh failed: ${stateResponse.status}`);
                 const stateResult = await stateResponse.json();
                 if (revision !== residentSelectionRevision || selectedResident?.id !== residentId ||

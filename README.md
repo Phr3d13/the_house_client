@@ -56,6 +56,7 @@ The browser uses same-origin paths:
 - `/api/v1/residents/:id/message`
 - `/api/v1/residents/:id/conversations`
 - `/api/v1/conversations/:id/messages`
+- `/api/v1/conversations/:id/state` (polled by the browser to synchronize messages and resident activity across clients)
 
 The client does not connect to Letta directly. House remains authoritative for resident identity and conversation history.
 

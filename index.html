@@ -816,6 +816,8 @@
             const revision = ++residentSelectionRevision;
             selectedResident = residents.find(r => r.id === e.target.value) || null;
             currentConversationId = null;
+            activeTurnId = null;
+            updateTurnControls();
             isLoadingResident = Boolean(selectedResident);
             sendBtn.disabled = true;
             chatContainer.innerHTML = '';

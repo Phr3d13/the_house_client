@@ -681,7 +681,7 @@
 
         async function cancelActiveTurn() {
             if (isCancellingTurn) return;
-            const recovering = !activeTurnId && runtimeRecoveryStatus === 'busy';
+            const recovering = !activeTurnId && ['busy', 'unknown'].includes(runtimeRecoveryStatus);
             if (recovering) {
                 const residentId = selectedResident?.id;
                 if (!residentId) return;
@@ -743,7 +743,7 @@
             stopBtn.disabled = isCancellingTurn || (!activeTurnId && !recovering);
             stopBtn.textContent = isCancellingTurn
                 ? (recovering ? 'Recovering…' : 'Stopping…')
-                : (recovering ? 'Recover stuck run' : 'Stop');
+                : (recovering ? (runtimeRecoveryStatus === 'unknown' ? 'Check runtime recovery' : 'Recover stuck run') : 'Stop');
             stopBtn.title = recovering
                 ? 'Explicitly cancel the pre-existing runtime operation blocking this resident.'
                 : 'Stop the active House conversation turn.';

@@ -675,6 +675,7 @@
                 isSending = false;
                 sendBtn.disabled = isLoadingResident || !selectedResident || !messageInput.value.trim();
                 loadingIndicator.classList.remove('show');
+                await syncRuntimeRecovery(targetResident.id);
                 updateTurnControls();
             }
         }

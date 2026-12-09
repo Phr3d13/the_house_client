@@ -66,3 +66,11 @@ test('message submission uses an idempotency key to protect retries', () => {
   assert.match(script, /idempotency_key: userMessageId/);
   assert.match(script, /Idempotency-Key|idempotency_key/);
 });
+
+test('client exposes owner cancellation for the active House conversation turn', () => {
+  assert.match(html, /id="stop-btn"/);
+  assert.match(script, /activeTurnId/);
+  assert.match(script, /stopBtn\.addEventListener\('click', cancelActiveTurn\)/);
+  assert.match(script, /turns\/\$\{encodeURIComponent\(turnId\)\}\/cancel/);
+  assert.match(script, /Could not stop the resident's response/);
+});

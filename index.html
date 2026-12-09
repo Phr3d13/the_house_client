@@ -433,12 +433,15 @@
         let isLoadingResident = false;
         let residentSelectionRevision = 0;
         let conversationSyncInFlight = false;
+        let activeTurnId = null;
+        let isCancellingTurn = false;
 
         // DOM elements
         const chatContainer = document.getElementById('chat-container');
         const residentSelect = document.getElementById('resident-select');
         const messageInput = document.getElementById('message-input');
         const sendBtn = document.getElementById('send-btn');
+        const stopBtn = document.getElementById('stop-btn');
         const loadingIndicator = document.getElementById('loading-indicator');
         
         // Add Resident button and modal elements
@@ -653,6 +656,8 @@
 
                 if (turn.assistant_message) {
                     addMessage('assistant', turn.assistant_message.content, turn.assistant_message.id);
+                } else if (turn.status === 'cancelled') {
+                    addMessage('system', "The resident's response was stopped.");
                 } else if (turn.status === 'failed') {
                     addMessage('system', `Your message is saved, but the resident could not complete the turn: ${turn.error || 'Unknown runtime error'}`);
                 } else if (turn.status === 'stored') {
@@ -668,7 +673,39 @@
                 isSending = false;
                 sendBtn.disabled = isLoadingResident || !selectedResident || !messageInput.value.trim();
                 loadingIndicator.classList.remove('show');
+                updateTurnControls();
             }
+        }
+
+        async function cancelActiveTurn() {
+            if (!currentConversationId || !activeTurnId || isCancellingTurn) return;
+            const conversationId = currentConversationId;
+            const turnId = activeTurnId;
+            isCancellingTurn = true;
+            updateTurnControls();
+            try {
+                const response = await apiFetch(
+                    `${API_BASE}/conversations/${encodeURIComponent(conversationId)}/turns/${encodeURIComponent(turnId)}/cancel`,
+                    { method: 'POST' }
+                );
+                const result = await response.json();
+                if (!response.ok || !result.success) {
+                    throw new Error(result.error || `House could not stop the turn: ${response.status}`);
+                }
+                await syncConversationState();
+            } catch (error) {
+                console.error('Could not cancel resident turn:', error);
+                addMessage('system', `Could not stop the resident's response: ${error.message}`);
+            } finally {
+                isCancellingTurn = false;
+                updateTurnControls();
+            }
+        }
+
+        function updateTurnControls() {
+            stopBtn.hidden = !activeTurnId;
+            stopBtn.disabled = isCancellingTurn || !activeTurnId;
+            stopBtn.textContent = isCancellingTurn ? 'Stopping…' : 'Stop';
         }
 
         // Current conversation state
@@ -679,6 +716,8 @@
             // Clear the old recipient immediately. Never let a message typed
             // during this load reuse the previous resident's conversation ID.
             currentConversationId = null;
+            activeTurnId = null;
+            updateTurnControls();
             try {
                 const conversationsResponse = await apiFetch(`${API_BASE}/residents/${residentId}/conversations`, { cache: 'no-store' });
                 if (!conversationsResponse.ok) throw new Error('Failed to load conversations');
@@ -697,6 +736,9 @@
                     if (revision !== residentSelectionRevision || selectedResident?.id !== residentId) return;
                     currentConversationId = conversationId;
                     const state = stateResult.data || {};
+                    const activeTurn = (state.active_turns || []).find(turn => turn.status === 'running') || null;
+                    activeTurnId = activeTurn?.id || null;
+                    updateTurnControls();
                     const messages = state.messages || [];
                     if (messages.length > 0) {
                         messages.forEach(msg => addMessage(msg.role, msg.content, msg.id));
@@ -749,7 +791,10 @@
                     currentConversationId !== latestConversation.id) return;
                 const state = stateResult.data || {};
                 (state.messages || []).forEach(message => addMessage(message.role, message.content, message.id));
-                if ((state.active_turns || []).length > 0) {
+                const activeTurn = (state.active_turns || []).find(turn => turn.status === 'running') || null;
+                activeTurnId = activeTurn?.id || null;
+                updateTurnControls();
+                if (activeTurn) {
                     loadingIndicator.classList.add('show');
                 } else if (!isSending) {
                     loadingIndicator.classList.remove('show');
@@ -795,6 +840,7 @@
         });
 
         sendBtn.addEventListener('click', sendMessage);
+        stopBtn.addEventListener('click', cancelActiveTurn);
 
         // Modal event listeners
         addResidentBtn.addEventListener('click', () => {

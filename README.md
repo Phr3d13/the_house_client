@@ -9,6 +9,7 @@ A local web client for The House AI residents.
 - Creates residents.
 - Sends resident messages through the House conversation API.
 - Loads canonical House conversation history.
+- Synchronizes messages and active resident turns across connected clients.
 - Keeps resident identity, conversation history, and persistence on the House server.
 
 ## Requirements
@@ -22,12 +23,24 @@ A local web client for The House AI residents.
 Start The House server first. Then, from this repository:
 
 ```bash
-node server.js
+npm start
 ```
 
 Open **http://localhost:9008**.
 
 The client server listens on loopback by default and proxies browser `/api/*` requests to The House server. This keeps browser requests same-origin, so the House authentication cookie remains HttpOnly and the browser does not need direct cross-origin access to the API.
+
+## Tests
+
+Run the maintained client regression suite with:
+
+```bash
+npm test
+```
+
+The suite uses Node's built-in test runner and has no additional dependencies. It checks the browser client's synchronization contract and guards against regressions in polling, visibility recovery, overlap prevention, canonical message deduplication, shared activity indicators, conversation discovery, stale-response handling, House API boundaries, and idempotent message submission.
+
+These are source-contract regression tests, not a full browser automation suite. They do not launch a real browser, House server, Letta runtime, or Ollama model, and they do not replace manual end-to-end testing.
 
 ## Configuration
 
@@ -40,7 +53,7 @@ The client server listens on loopback by default and proxies browser `/api/*` re
 Example for a House server on another local port:
 
 ```bash
-HOUSE_API_URL=http://127.0.0.1:8010 node server.js
+HOUSE_API_URL=http://127.0.0.1:8010 npm start
 ```
 
 The browser asks for the owner key when no valid session exists. The key is submitted only to `/api/auth/login`, cleared from the input after successful login, and is not stored in localStorage or sessionStorage. The House server issues an eight-hour HttpOnly session cookie. Use **Sign out** to revoke the session.

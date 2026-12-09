@@ -872,6 +872,7 @@
         residentSelect.addEventListener('change', async (e) => {
             const revision = ++residentSelectionRevision;
             selectedResident = residents.find(r => r.id === e.target.value) || null;
+            runtimeRecoveryStatus = 'none';
             currentConversationId = null;
             activeTurnId = null;
             updateTurnControls();

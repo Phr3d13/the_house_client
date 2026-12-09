@@ -431,6 +431,7 @@
         let isSending = false;
         let isLoadingResident = false;
         let residentSelectionRevision = 0;
+        let conversationSyncInFlight = false;
 
         // DOM elements
         const chatContainer = document.getElementById('chat-container');
@@ -583,10 +584,16 @@
         }
 
         // Add message to chat
-        function addMessage(role, content) {
+        function addMessage(role, content, messageId = null) {
+            if (messageId) {
+                const existing = [...chatContainer.querySelectorAll('.message[data-message-id]')]
+                    .find(element => element.dataset.messageId === messageId);
+                if (existing) return;
+            }
             chatContainer.querySelector('.chat-empty-state')?.remove();
             const messageDiv = document.createElement('div');
             messageDiv.className = `message ${role}`;
+            if (messageId) messageDiv.dataset.messageId = messageId;
             
             const roleDiv = document.createElement('div');
             roleDiv.className = 'role';
@@ -615,14 +622,15 @@
             const targetResident = selectedResident;
             const selectionRevision = residentSelectionRevision;
             const targetConversationId = currentConversationId;
-            addMessage('user', text);
+            const userMessageId = crypto.randomUUID();
+            addMessage('user', text, userMessageId);
             messageInput.value = '';
             isSending = true;
             sendBtn.disabled = true;
             loadingIndicator.classList.add('show');
 
             try {
-                const requestBody = { message: text };
+                const requestBody = { message: text, id: userMessageId, idempotency_key: userMessageId };
                 if (targetConversationId) requestBody.conversation_id = targetConversationId;
 
                 const response = await apiFetch(`${API_BASE}/residents/${targetResident.id}/message`, {
@@ -643,7 +651,7 @@
                 if (turn.user_message?.conversation_id) currentConversationId = turn.user_message.conversation_id;
 
                 if (turn.assistant_message) {
-                    addMessage('assistant', turn.assistant_message.content);
+                    addMessage('assistant', turn.assistant_message.content, turn.assistant_message.id);
                 } else if (turn.status === 'failed') {
                     addMessage('system', `Your message is saved, but the resident could not complete the turn: ${turn.error || 'Unknown runtime error'}`);
                 } else if (turn.status === 'stored') {
@@ -688,7 +696,7 @@
                     currentConversationId = conversationId;
                     const messages = messagesData.data || [];
                     if (messages.length > 0) {
-                        messages.forEach(msg => addMessage(msg.role, msg.content));
+                        messages.forEach(msg => addMessage(msg.role, msg.content, msg.id));
                     } else {
                         showEmptyState('This conversation is empty. Send a message to begin.');
                     }
@@ -699,6 +707,51 @@
                 if (revision !== residentSelectionRevision) return;
                 console.error('Error loading conversation history:', error);
                 addMessage('system', `Could not load this resident's history: ${error.message}`);
+            }
+        }
+
+        // Reconcile this browser with the shared House conversation snapshot.
+        // This is read-only polling of House state, never a direct Letta request.
+        async function syncConversationState() {
+            if (document.hidden || isSending || isLoadingResident || !selectedResident || conversationSyncInFlight) return;
+            const residentId = selectedResident.id;
+            const revision = residentSelectionRevision;
+            conversationSyncInFlight = true;
+            try {
+                const conversationsResponse = await apiFetch(`${API_BASE}/residents/${residentId}/conversations`);
+                if (!conversationsResponse.ok) throw new Error(`Conversation discovery failed: ${conversationsResponse.status}`);
+                const conversationsResult = await conversationsResponse.json();
+                if (revision !== residentSelectionRevision || selectedResident?.id !== residentId) return;
+                const latestConversation = (conversationsResult.data || [])[0];
+                if (!latestConversation) {
+                    if (currentConversationId) {
+                        currentConversationId = null;
+                        chatContainer.innerHTML = '';
+                        showEmptyState('No conversation yet. Send a message to start one.');
+                    }
+                    if (!isSending) loadingIndicator.classList.remove('show');
+                    return;
+                }
+                if (currentConversationId !== latestConversation.id) {
+                    currentConversationId = latestConversation.id;
+                    chatContainer.innerHTML = '';
+                }
+                const stateResponse = await apiFetch(`${API_BASE}/conversations/${latestConversation.id}/state?limit=100&offset=0`);
+                if (!stateResponse.ok) throw new Error(`Conversation state refresh failed: ${stateResponse.status}`);
+                const stateResult = await stateResponse.json();
+                if (revision !== residentSelectionRevision || selectedResident?.id !== residentId ||
+                    currentConversationId !== latestConversation.id) return;
+                const state = stateResult.data || {};
+                (state.messages || []).forEach(message => addMessage(message.role, message.content, message.id));
+                if ((state.active_turns || []).length > 0) {
+                    loadingIndicator.classList.add('show');
+                } else if (!isSending) {
+                    loadingIndicator.classList.remove('show');
+                }
+            } catch (error) {
+                console.warn('Conversation synchronization unavailable:', error.message);
+            } finally {
+                conversationSyncInFlight = false;
             }
         }
 
@@ -844,6 +897,11 @@
                     connectionStatus.textContent = 'Authenticated';
                 }
                 await loadResidents();
+                window.setInterval(syncConversationState, 1500);
+                document.addEventListener('visibilitychange', () => {
+                    if (!document.hidden) syncConversationState();
+                });
+                syncConversationState();
             } catch (error) {
                 console.error('House connection error:', error);
                 connectionStatus.textContent = 'Server unavailable';

@@ -687,19 +687,21 @@
 
                 if (conversations.length > 0) {
                     const conversationId = conversations[0].id;
-                    const messagesResponse = await apiFetch(
-                        `${API_BASE}/conversations/${conversationId}/messages?limit=50&offset=0`
+                    const stateResponse = await apiFetch(
+                        `${API_BASE}/conversations/${conversationId}/state?limit=100`
                     );
-                    if (!messagesResponse.ok) throw new Error('Failed to load messages');
-                    const messagesData = await messagesResponse.json();
+                    if (!stateResponse.ok) throw new Error('Failed to load conversation state');
+                    const stateResult = await stateResponse.json();
                     if (revision !== residentSelectionRevision || selectedResident?.id !== residentId) return;
                     currentConversationId = conversationId;
-                    const messages = messagesData.data || [];
+                    const state = stateResult.data || {};
+                    const messages = state.messages || [];
                     if (messages.length > 0) {
                         messages.forEach(msg => addMessage(msg.role, msg.content, msg.id));
                     } else {
                         showEmptyState('This conversation is empty. Send a message to begin.');
                     }
+                    if ((state.active_turns || []).length > 0) loadingIndicator.classList.add('show');
                 } else {
                     showEmptyState('No conversation yet. Send a message to start one.');
                 }

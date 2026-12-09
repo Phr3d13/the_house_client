@@ -719,6 +719,8 @@
             currentConversationId = null;
             activeTurnId = null;
             updateTurnControls();
+            activeTurnId = null;
+            updateTurnControls();
             try {
                 const conversationsResponse = await apiFetch(`${API_BASE}/residents/${residentId}/conversations`, { cache: 'no-store' });
                 if (!conversationsResponse.ok) throw new Error('Failed to load conversations');
@@ -773,6 +775,8 @@
                 if (revision !== residentSelectionRevision || selectedResident?.id !== residentId) return;
                 const latestConversation = (conversationsResult.data || [])[0];
                 if (!latestConversation) {
+                    activeTurnId = null;
+                    updateTurnControls();
                     if (currentConversationId) {
                         currentConversationId = null;
                         chatContainer.innerHTML = '';

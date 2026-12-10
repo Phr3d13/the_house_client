@@ -1,15 +1,15 @@
-<!-- Last updated: 2026-12-08T03:20:00Z -->
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>The House - Chat Interface</title>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon.png" />
+    <title>The House</title>
     <style>
         * {
-            box-sizing: border-box;
             margin: 0;
             padding: 0;
+            box-sizing: border-box;
         }
 
         body {
@@ -17,1226 +17,673 @@
             background: #0f0f0f;
             color: #e0e0e0;
             height: 100vh;
+            overflow: hidden;
+        }
+
+        .app {
+            display: flex;
+            height: 100vh;
+        }
+
+        .sidebar {
+            width: 280px;
+            background: #1a1a1a;
+            border-right: 1px solid #333;
             display: flex;
             flex-direction: column;
         }
 
-        .header {
-            background: #1a1a1a;
-            padding: 12px 20px;
+        .sidebar-header {
+            padding: 16px;
             border-bottom: 1px solid #333;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
         }
 
-        .header h1 {
-            font-size: 18px;
+        .sidebar-header h1 {
+            font-size: 1.2rem;
             font-weight: 600;
-            color: #fff;
+            color: #ffffff;
         }
 
-        .status-indicator {
+        .resident-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+        }
+
+        .resident-item {
+            padding: 12px;
+            margin-bottom: 4px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.2s;
             display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 12px;
+            flex-direction: column;
+            gap: 4px;
         }
 
-        .status-dot {
-            width: 8px;
-            height: 8px;
-            background: #32d74b;
-            border-radius: 50%;
-            animation: pulse 2s infinite;
+        .resident-item:hover {
+            background: #2a2a2a;
         }
 
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
+        .resident-item.active {
+            background: #3a3a3a;
+            border-left: 3px solid #4a90d9;
+        }
+
+        .resident-name {
+            font-weight: 500;
+            color: #ffffff;
+        }
+
+        .resident-status {
+            font-size: 0.75rem;
+            color: #888;
+        }
+
+        .resident-autonomy {
+            width: fit-content;
+            font-size: 0.72rem;
+            padding: 2px 7px;
+            border: 1px solid #444;
+            border-radius: 999px;
+        }
+        .resident-autonomy.enabled {
+            color: #9bd6a5;
+            border-color: #365d3e;
+            background: #203326;
+        }
+        .resident-autonomy.disabled {
+            color: #999;
+            border-color: #444;
+            background: #252525;
+        }
+
+        .add-resident-btn {
+            padding: 12px;
+            margin: 8px;
+            background: #2a2a2a;
+            border: 1px solid #444;
+            border-radius: 6px;
+            color: #e0e0e0;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .add-resident-btn:hover {
+            background: #3a3a3a;
+        }
+
+        .main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;
         }
 
         .chat-container {
             flex: 1;
             overflow-y: auto;
             padding: 20px;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
         }
+
+        .house-event-stream-status {
+            position: absolute;
+            z-index: 5;
+            top: 10px;
+            right: 14px;
+            padding: 5px 9px;
+            border: 1px solid #444;
+            border-radius: 999px;
+            background: #191919eF;
+            color: #aaa;
+            font-size: .72rem;
+            letter-spacing: .01em;
+            pointer-events: none;
+        }
+        .house-event-stream-status[data-state="connected"] { color: #9bd6a5; border-color: #365d3e; }
+        .house-event-stream-status[data-state="reconnecting"] { color: #e7c17a; border-color: #6a542d; }
+        .house-event-stream-status[data-state="error"] { color: #ff9999; border-color: #713d3d; }
 
         .message {
             max-width: 800px;
-            margin: 0 auto;
+            margin: 0 auto 16px;
             padding: 12px 16px;
-            border-radius: 12px;
+            border-radius: 8px;
             line-height: 1.5;
         }
 
         .message.user {
-            background: #1f6feb;
-            color: white;
-            align-self: flex-end;
-            border-bottom-right-radius: 2px;
+            background: #2a2a2a;
+            margin-left: auto;
+            border-top-right-radius: 0;
         }
 
         .message.assistant {
-            background: #2d2d2d;
-            color: #e0e0e0;
-            align-self: flex-start;
-            border-bottom-left-radius: 2px;
+            background: #3a3a3a;
+            margin-right: auto;
+            border-top-left-radius: 0;
         }
 
         .message.system {
-            background: #3a3a3a;
-            color: #a0a0a0;
-            align-self: center;
-            font-size: 13px;
+            background: #4a3a3a;
             text-align: center;
-            padding: 8px 16px;
-            border-radius: 16px;
+            font-size: 0.85rem;
         }
 
-        .message .role {
-            font-size: 11px;
-            color: #888;
-            margin-bottom: 4px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .message .content {
-            white-space: pre-wrap;
+        .message-content {
+            white-space: normal;
+            overflow-wrap: anywhere;
             word-wrap: break-word;
         }
 
-        .input-container {
-            background: #1a1a1a;
-            padding: 16px 20px;
-            border-top: 1px solid #333;
-            display: flex;
-            gap: 12px;
+        .message-content > :first-child { margin-top: 0; }
+        .message-content > :last-child { margin-bottom: 0; }
+        .message-content p { margin: 0 0 10px; }
+        .message-content h1,
+        .message-content h2,
+        .message-content h3,
+        .message-content h4,
+        .message-content h5,
+        .message-content h6 {
+            margin: 16px 0 8px;
+            line-height: 1.3;
+            color: #f0f0f0;
         }
-
-        textarea {
-            flex: 1;
-            background: #2d2d2d;
-            border: 1px solid #444;
-            border-radius: 8px;
-            color: #e0e0e0;
-            padding: 12px 16px;
-            resize: none;
-            font-family: inherit;
-            font-size: 15px;
-            min-height: 52px;
-            max-height: 150px;
+        .message-content h1 { font-size: 1.45rem; }
+        .message-content h2 { font-size: 1.3rem; }
+        .message-content h3 { font-size: 1.15rem; }
+        .message-content ul,
+        .message-content ol { margin: 8px 0 12px 24px; }
+        .message-content li { margin: 4px 0; padding-left: 3px; }
+        .message-content blockquote {
+            margin: 10px 0;
+            padding: 4px 12px;
+            border-left: 3px solid #6685a5;
+            color: #c3cbd4;
         }
-
-        textarea:focus {
-            outline: none;
-            border-color: #1f6feb;
+        .message-content hr {
+            border: 0;
+            border-top: 1px solid #555;
+            margin: 14px 0;
         }
-
-        button {
-            background: #1f6feb;
-            color: white;
-            border: none;
-            border-radius: 8px;
-            padding: 0 20px;
-            font-size: 15px;
-            font-weight: 500;
-            cursor: pointer;
-            transition: background 0.2s;
-            min-width: 100px;
+        .message-content a { color: #8fc4ff; text-decoration: underline; }
+        .message-content code {
+            padding: 2px 5px;
+            border-radius: 4px;
+            background: #20252b;
+            color: #e8c98b;
+            font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+            font-size: .9em;
         }
-
-        button:hover {
-            background: #3b82f6;
-        }
-
-        button:disabled {
-            background: #555;
-            cursor: not-allowed;
-        }
-
-        .resident-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 12px 20px;
-            background: #1a1a1a;
-            border-bottom: 1px solid #333;
-        }
-
-        .resident-header h2 {
-            font-size: 16px;
-            font-weight: 600;
-            color: #fff;
-            margin: 0;
-        }
-
-        .resident-header button#add-resident-btn {
-            padding: 8px 16px;
-            font-size: 14px;
-            min-width: auto;
-        }
-
-        .resident-selector {
-            background: #1a1a1a;
-            padding: 12px 20px;
-            border-bottom: 1px solid #333;
-        }
-
-        .resident-selector select {
-            width: 100%;
-            padding: 8px 12px;
-            background: #2d2d2d;
+        .message-content pre {
+            margin: 10px 0 12px;
+            padding: 12px;
+            overflow-x: auto;
             border: 1px solid #444;
             border-radius: 6px;
+            background: #171a1e;
+            white-space: pre;
+        }
+        .message-content pre code {
+            padding: 0;
+            background: transparent;
+            color: #d7e0e8;
+            font-size: .88rem;
+        }
+
+        .live-stream-message {
+            border: 1px solid #4b6077;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .live-message-status {
+            order: 2;
+            margin-top: 6px;
+            color: #aeb8c4;
+            font-size: .75rem;
+            letter-spacing: .02em;
+        }
+
+        .live-stream-message .message-content {
+            order: 1;
+        }
+
+        .resident-thinking {
+            max-width: 800px;
+            margin: 0 auto 16px;
+            padding: 10px 16px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #aeb8c4;
+            font-size: 0.9rem;
+        }
+
+        .thinking-dots {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .thinking-dots span {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #8fa8c4;
+            animation: thinking-pulse 1.2s infinite ease-in-out;
+        }
+
+        .thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes thinking-pulse {
+            0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
+            30% { opacity: 1; transform: translateY(-4px); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .thinking-dots span { animation: none; opacity: 0.8; }
+        }
+
+        .input-area {
+            padding: 20px;
+            border-top: 1px solid #333;
+            background: #1a1a1a;
+        }
+
+        .input-container {
+            max-width: 800px;
+            margin: 0 auto;
+            position: relative;
+        }
+
+        .message-input {
+            width: 100%;
+            padding: 14px 48px 14px 16px;
+            border-radius: 8px;
+            border: 1px solid #444;
+            background: #2a2a2a;
             color: #e0e0e0;
-            font-size: 14px;
+            font-size: 1rem;
+            resize: none;
+            min-height: 50px;
+            max-height: 200px;
+            font-family: inherit;
         }
 
-        .loading-indicator {
-            display: none;
-            text-align: center;
-            padding: 10px;
-            color: #888;
+        .message-input:focus {
+            outline: none;
+            border-color: #4a90d9;
         }
 
-        .loading-indicator.show {
-            display: block;
+        .send-btn {
+            position: absolute;
+            right: 8px;
+            bottom: 8px;
+            background: #4a90d9;
+            border: none;
+            border-radius: 4px;
+            width: 32px;
+            height: 32px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            transition: background 0.2s;
         }
 
-        .loading-indicator::after {
-            content: "...";
-            animation: dots 1.5s steps(4, end) infinite;
+        .send-btn:hover {
+            background: #3a70b9;
         }
 
-        @keyframes dots {
-            0%, 20% { content: "."; }
-            40% { content: ".."; }
-            60% { content: "..."; }
+        .send-btn:disabled {
+            background: #444;
+            cursor: not-allowed;
         }
 
         /* Modal Styles */
         .modal {
-            display: none;
             position: fixed;
-            z-index: 1000;
-            left: 0;
             top: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0.7);
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
             align-items: center;
             justify-content: center;
+            z-index: 1000;
+        }
+
+        .modal.hidden {
+            display: none;
         }
 
         .modal-content {
             background: #1a1a1a;
             border-radius: 12px;
-            width: 90%;
-            max-width: 500px;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+            width: 500px;
+            max-width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+            padding: 24px;
+            border: 1px solid #333;
+        }
+
+        .capability-section {
+            border-top: 1px solid #333;
+            margin-top: 20px;
+            padding-top: 16px;
+        }
+        .capability-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 12px;
+        }
+        .capability-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 10px;
+            border: 1px solid #333;
+            border-radius: 6px;
+            background: #222;
+        }
+        .capability-row input {
+            margin-top: 3px;
+            accent-color: #4a90d9;
+        }
+        .capability-row label {
+            flex: 1;
+            cursor: pointer;
+        }
+        .capability-name {
+            display: block;
+            color: #eee;
+            font-weight: 500;
+        }
+        .capability-description {
+            display: block;
+            color: #999;
+            font-size: 0.8rem;
+            margin-top: 3px;
+            line-height: 1.4;
+        }
+        .capability-status {
+            color: #999;
+            font-size: 0.8rem;
+            margin-top: 10px;
+            min-height: 1.2em;
         }
 
         .modal-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 16px 20px;
-            border-bottom: 1px solid #333;
+            margin-bottom: 20px;
         }
 
-        .modal-header h3 {
-            margin: 0;
-            font-size: 18px;
-            color: #fff;
+        .modal-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: #ffffff;
         }
 
-        .modal-close {
-            background: transparent;
-            color: #aaa;
+        .close-btn {
+            background: none;
             border: none;
-            font-size: 28px;
-            font-weight: 300;
+            color: #888;
             cursor: pointer;
-            padding: 0;
-            min-width: auto;
+            font-size: 1.5rem;
             line-height: 1;
         }
 
-        .modal-close:hover {
-            color: #fff;
-        }
-
-        .modal-body {
-            padding: 20px;
-        }
-
-        .modal-footer {
-            display: flex;
-            justify-content: flex-end;
-            gap: 12px;
-            padding: 16px 20px;
-            border-top: 1px solid #333;
+        .close-btn:hover {
+            color: #e0e0e0;
         }
 
         .form-group {
             margin-bottom: 16px;
         }
 
-        .form-group label {
+        .form-label {
             display: block;
             margin-bottom: 6px;
-            font-size: 14px;
-            color: #aaa;
-            font-weight: 500;
+            font-size: 0.9rem;
+            color: #ccc;
         }
 
-        .form-group input,
-        .form-group textarea {
+        .form-input {
             width: 100%;
-            background: #2d2d2d;
-            border: 1px solid #444;
-            border-radius: 8px;
-            color: #e0e0e0;
             padding: 10px 12px;
-            font-family: inherit;
-            font-size: 14px;
+            border-radius: 6px;
+            border: 1px solid #444;
+            background: #2a2a2a;
+            color: #e0e0e0;
+            font-size: 1rem;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: #4a90d9;
+        }
+
+        .form-input.textarea {
+            min-height: 120px;
             resize: vertical;
         }
 
-        .form-group input:focus,
-        .form-group textarea:focus {
-            outline: none;
-            border-color: #1f6feb;
+        .form-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+            margin-top: 24px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: background 0.2s;
         }
 
         .btn-primary {
-            background: #1f6feb;
+            background: #4a90d9;
+            color: white;
+            border: none;
         }
 
         .btn-primary:hover {
-            background: #3b82f6;
+            background: #3a70b9;
         }
 
         .btn-secondary {
-            background: #444;
+            background: #2a2a2a;
             color: #e0e0e0;
+            border: 1px solid #444;
         }
 
         .btn-secondary:hover {
-            background: #555;
+            background: #3a3a3a;
         }
 
-        .header-actions { display: flex; align-items: center; gap: 14px; }
-        .header-actions button { min-width: auto; padding: 7px 12px; font-size: 13px; }
-        .login-error { color: #ff6b6b; font-size: 13px; margin-top: 10px; white-space: pre-wrap; }
-        .login-help { color: #aaa; font-size: 13px; line-height: 1.5; margin-bottom: 16px; }
-        .login-required { display: flex; }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .palace-modal-content { width: min(1180px, 94vw); max-height: 90vh; overflow: auto; }
+        .palace-intro { color: #a9a9a9; line-height: 1.5; margin: 0 0 16px; }
+        .palace-toolbar { display: flex; gap: 10px; margin-bottom: 18px; }
+        .palace-toolbar input { flex: 1; min-width: 0; }
+        .palace-status { color: #aaa; min-height: 1.4em; margin-bottom: 12px; font-size: .9rem; }
+        .palace-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, .8fr); gap: 18px; }
+        .palace-shelves { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; align-content: start; }
+        .palace-shelf { background: linear-gradient(145deg, #25231f, #191919); border: 1px solid #494238; border-radius: 10px; padding: 14px; min-height: 150px; }
+        .palace-shelf h3 { color: #e6c98f; font-size: .95rem; margin-bottom: 10px; letter-spacing: .03em; }
+        .palace-memory { display: block; width: 100%; text-align: left; color: #e4e0d7; background: #302d28; border: 1px solid #514a3e; border-radius: 7px; padding: 10px; margin: 7px 0; cursor: pointer; line-height: 1.4; }
+        .palace-memory:hover, .palace-memory:focus { background: #403a30; border-color: #b79b69; outline: none; }
+        .palace-memory small { display: block; color: #b8aa91; margin-top: 6px; }
+        .palace-detail { background: #191919; border: 1px solid #393939; border-radius: 10px; padding: 16px; min-height: 240px; }
+        .palace-detail h3 { color: #e6c98f; margin-bottom: 10px; }
+        .palace-detail-content { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; color: #e5e5e5; }
+        .palace-detail-meta { color: #999; font-size: .78rem; margin-top: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+        .palace-empty { color: #999; padding: 22px; border: 1px dashed #514a3e; border-radius: 8px; }
+        @media (max-width: 760px) { .palace-layout { grid-template-columns: 1fr; } .palace-toolbar { flex-wrap: wrap; } }
         [hidden] { display: none !important; }
     </style>
 </head>
 <body>
-    <div class="header">
-        <h1>The House</h1>
-        <div class="header-actions">
-            <div class="status-indicator">
-                <div class="status-dot"></div>
-                <span id="connection-status">Checking session...</span>
+    <div class="app">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h1>The House</h1>
+                <button class="btn btn-secondary" id="houseSettingsBtn" style="width:100%;margin-top:12px">House Settings</button>
+                <button class="btn btn-secondary" id="toolProposalsBtn" style="width:100%;margin-top:8px">Tool Proposals</button>
+                <button class="btn btn-secondary" id="toolApprovalsBtn" style="width:100%;margin-top:8px">Tool Approvals</button>
+                <button class="btn btn-secondary" id="editResidentBtn" style="width:100%;margin-top:8px" disabled>Edit Selected Resident</button>
+                <button class="btn btn-secondary" id="memoryPalaceBtn" style="width:100%;margin-top:8px" disabled>Memory Palace</button>
             </div>
-            <button class="btn-secondary" id="logout-btn" type="button">Sign out</button>
-        </div>
+            <div class="resident-list" id="residentList">
+                <!-- Residents will be rendered here -->
+            </div>
+            <button class="add-resident-btn" id="addResidentBtn">
+                + Add Resident
+            </button>
+        </aside>
+        <main class="main">
+            <div id="houseEventStreamStatus" class="house-event-stream-status" data-state="connecting"
+                role="status" aria-live="polite" title="Live message transport status">Live updates: connecting…</div>
+            <div class="chat-container" id="chatContainer">
+                <div class="message system">
+                    Select a resident to start chatting
+                </div>
+            </div>
+            <div class="input-area">
+                <div class="input-container">
+                    <textarea
+                        class="message-input"
+                        id="messageInput"
+                        placeholder="Type your message..."
+                        rows="1"
+                    ></textarea>
+                    <button class="send-btn" id="sendBtn">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                        </svg>
+                    </button>
+                    <button class="send-btn" id="stopBtn" type="button" style="background:#8b3030;min-width:88px" hidden>Stop</button>
+                </div>
+            </div>
+        </main>
     </div>
 
-    <div class="modal login-required" id="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-title">
+
+    <!-- Owner authentication uses a real password form so browser password managers can recognize it. -->
+    <div class="modal hidden" id="ownerLoginModal" role="dialog" aria-modal="true" aria-labelledby="ownerLoginTitle">
         <div class="modal-content">
-            <div class="modal-header"><h3 id="login-title">Unlock The House</h3></div>
-            <div class="modal-body">
-                <p class="login-help">Enter the House owner key configured on your House server. The key is used only to create a secure session; it is not saved in this browser.</p>
-                <form id="login-form">
-                    <div class="form-group">
-                        <label for="owner-api-key">House owner key</label>
-                        <input type="password" id="owner-api-key" autocomplete="current-password" required>
-                    </div>
-                    <div class="login-error" id="login-error" role="alert"></div>
-                    <div class="modal-footer" style="padding:16px 0 0;border:0">
-                        <button class="btn-primary" id="login-btn" type="submit">Sign in</button>
-                    </div>
-                </form>
+            <div class="modal-header">
+                <h2 class="modal-title" id="ownerLoginTitle">Unlock The House</h2>
             </div>
+            <p style="color:#aaa;font-size:.9rem;line-height:1.5;margin-bottom:16px">
+                Enter the House owner API key. It will be exchanged for a secure browser session and will not be stored by this page.
+            </p>
+            <form id="ownerLoginForm" method="post" action="/api/auth/login" autocomplete="on">
+                <div class="form-group">
+                    <label class="form-label" for="ownerApiKey">House owner key</label>
+                    <input class="form-input" type="password" id="ownerApiKey" name="password"
+                        autocomplete="current-password" required />
+                </div>
+                <div id="ownerLoginError" role="alert" aria-live="polite"
+                    style="color:#ff8b8b;font-size:.85rem;min-height:1.2em"></div>
+                <div class="form-actions">
+                    <button class="btn btn-primary" id="ownerLoginSubmit" type="submit">Sign in</button>
+                </div>
+            </form>
         </div>
-    </div>
-
-    <div class="resident-header">
-        <h2>Residents</h2>
-        <button id="add-resident-btn">+ Add Resident</button>
-    </div>
-    <div class="resident-selector">
-        <select id="resident-select">
-            <option value="">Loading residents...</option>
-        </select>
     </div>
 
     <!-- Add Resident Modal -->
-    <div class="modal" id="add-resident-modal">
+    <div class="modal hidden" id="addResidentModal">
         <div class="modal-content">
             <div class="modal-header">
-                <h3>Add New Resident</h3>
-                <button class="modal-close" id="close-modal-btn">&times;</button>
+                <h2 class="modal-title">Add New Resident</h2>
+                <button class="close-btn" id="closeModalBtn">&times;</button>
             </div>
             <div class="modal-body">
-                <form id="resident-form">
-                    <div class="form-group">
-                        <label for="resident-name">Name</label>
-                        <input type="text" id="resident-name" required placeholder="e.g., Jarvis">
-                    </div>
-                    <div class="form-group">
-                        <label for="resident-system-prompt">System Prompt</label>
-                        <textarea id="resident-system-prompt" rows="4" required placeholder="You are a helpful AI assistant..."></textarea>
-                    </div>
-                    <div class="form-group">
-                        <label for="resident-state">Initial State (JSON)</label>
-                        <textarea id="resident-state" rows="3" placeholder='{"character": "helpful", "mood": "neutral"}'></textarea>
-                    </div>
-                </form>
+                <div class="form-group">
+                    <label class="form-label" for="residentName">Name</label>
+                    <input
+                        type="text"
+                        class="form-input"
+                        id="residentName"
+                        placeholder="e.g., Jarvis"
+                        maxlength="100"
+                    />
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="residentSystemPrompt">System Prompt</label>
+                    <textarea
+                        class="form-input textarea"
+                        id="residentSystemPrompt"
+                        placeholder="Describe the resident's personality, role, and behavior..."
+                    ></textarea>
+                </div>
             </div>
-            <div class="modal-footer">
-                <button class="btn-secondary" id="cancel-btn">Cancel</button>
-                <button class="btn-primary" id="create-resident-btn">Create Resident</button>
+            <div class="form-actions">
+                <button class="btn btn-secondary" id="cancelAddBtn">Cancel</button>
+                <button class="btn btn-primary" id="saveResidentBtn">Create Resident</button>
             </div>
         </div>
     </div>
 
-    <div class="loading-indicator" id="loading-indicator">The resident is forming a response</div>
-
-    <div class="chat-container" id="chat-container">
-        <div class="message system">
-            Welcome to The House. Select a resident to start chatting.
+    <div class="modal hidden" id="toolProposalsModal">
+        <div class="modal-content" style="width:760px">
+            <div class="modal-header">
+                <h2 class="modal-title">Resident Tool Proposals</h2>
+                <button class="close-btn" id="closeToolProposalsBtn">&times;</button>
+            </div>
+            <p style="color:#999;font-size:0.85rem;line-height:1.5;margin-bottom:16px">
+                Review resident-submitted tool ideas. Approving or rejecting records your decision only;
+                approval does not install code, grant permissions, or make a tool executable.
+            </p>
+            <div id="toolProposalsList" class="capability-list" aria-live="polite">
+                <span style="color:#888">Loading proposals…</span>
+            </div>
+            <div class="capability-status" id="toolProposalsStatus" role="status" aria-live="polite"></div>
         </div>
     </div>
-
-    <div class="input-container">
-        <textarea id="message-input" placeholder="Type a message... (Shift+Enter for new line)"></textarea>
-        <button id="send-btn" disabled>Send</button>
-        <button id="stop-btn" type="button" style="background:#8b3030" hidden>Stop</button>
+    <div class="modal hidden" id="toolApprovalsModal">
+        <div class="modal-content" style="width:760px;max-height:85vh;overflow:auto">
+            <div class="modal-header"><h2 class="modal-title">Resident Tool Requests</h2><button class="close-btn" id="closeToolApprovalsBtn">&times;</button></div>
+            <p style="color:#999;font-size:0.85rem;line-height:1.5;margin-bottom:16px">Each approval applies once to the exact invocation shown. Denied, expired, or unanswered requests are not executed. There is no standing approval.</p>
+            <div id="toolApprovalsList" class="capability-list" aria-live="polite"><span style="color:#888">Loading pending requests…</span></div>
+            <div class="capability-status" id="toolApprovalsStatus" role="status" aria-live="polite"></div>
+        </div>
     </div>
-
-    <script>
-        const API_BASE = '/api/v1'; // Same-origin API proxy; the client server forwards requests to The House.
-
-        // State
-        let residents = [];
-        let selectedResident = null;
-        let isSending = false;
-        let isLoadingResident = false;
-        let residentSelectionRevision = 0;
-        let conversationSyncInFlight = false;
-        let activeTurnId = null;
-        let isCancellingTurn = false;
-        let runtimeRecoveryStatus = 'none';
-
-        // DOM elements
-        const chatContainer = document.getElementById('chat-container');
-        const residentSelect = document.getElementById('resident-select');
-        const messageInput = document.getElementById('message-input');
-        const sendBtn = document.getElementById('send-btn');
-        const stopBtn = document.getElementById('stop-btn');
-        const loadingIndicator = document.getElementById('loading-indicator');
-        
-        // Add Resident button and modal elements
-        const addResidentBtn = document.getElementById('add-resident-btn');
-        const modal = document.getElementById('add-resident-modal');
-        const closeModalBtn = document.getElementById('close-modal-btn');
-        const cancelBtn = document.getElementById('cancel-btn');
-        const createResidentBtn = document.getElementById('create-resident-btn');
-        const residentForm = document.getElementById('resident-form');
-        const residentNameInput = document.getElementById('resident-name');
-        const residentSystemPromptInput = document.getElementById('resident-system-prompt');
-        const residentStateInput = document.getElementById('resident-state');
-        const loginModal = document.getElementById('login-modal');
-        const loginForm = document.getElementById('login-form');
-        const ownerApiKeyInput = document.getElementById('owner-api-key');
-        const loginError = document.getElementById('login-error');
-        const loginButton = document.getElementById('login-btn');
-        const logoutButton = document.getElementById('logout-btn');
-        const connectionStatus = document.getElementById('connection-status');
-        let loginResolver = null;
-
-        function requestLogin(message = '') {
-            loginError.textContent = message;
-            loginModal.style.display = 'flex';
-            ownerApiKeyInput.focus();
-            return new Promise(resolve => { loginResolver = resolve; });
-        }
-
-        async function checkSession() {
-            const response = await fetch('/api/auth/session', { credentials: 'same-origin' });
-            if (!response.ok) throw new Error(`Could not check House session (${response.status})`);
-            const result = await response.json();
-            return result.data?.authenticated === true;
-        }
-
-        async function apiFetch(url, options = {}) {
-            let response = await fetch(url, { ...options, credentials: 'same-origin' });
-            if (response.status === 401) {
-                const authenticated = await requestLogin('Your House session expired. Sign in again.');
-                if (!authenticated) throw new Error('Authentication is required.');
-                response = await fetch(url, { ...options, credentials: 'same-origin' });
-            }
-            return response;
-        }
-
-        loginForm.addEventListener('submit', async event => {
-            event.preventDefault();
-            const apiKey = ownerApiKeyInput.value;
-            if (!apiKey) return;
-            loginButton.disabled = true;
-            loginError.textContent = 'Signing in...';
-            try {
-                const response = await fetch('/api/auth/login', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ api_key: apiKey })
-                });
-                const result = await response.json().catch(() => ({}));
-                if (!response.ok || result.success !== true) {
-                    throw new Error(result.error || `Sign-in failed (${response.status})`);
-                }
-                ownerApiKeyInput.value = '';
-                loginModal.style.display = 'none';
-                connectionStatus.textContent = 'Authenticated';
-                const resolveLogin = loginResolver;
-                loginResolver = null;
-                if (resolveLogin) resolveLogin(true);
-            } catch (error) {
-                loginError.textContent = error.message;
-            } finally {
-                loginButton.disabled = false;
-            }
-        });
-
-        logoutButton.addEventListener('click', async () => {
-            try {
-                await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
-            } finally {
-                connectionStatus.textContent = 'Signed out';
-                residents = [];
-                selectedResident = null;
-                residentSelect.innerHTML = '<option value="">Sign in to load residents</option>';
-                sendBtn.disabled = true;
-                await requestLogin('You have signed out.');
-            }
-        });
-
-        // Load residents on startup
-        async function loadResidents() {
-            try {
-                const response = await apiFetch(`${API_BASE}/residents`);
-                if (!response.ok) throw new Error('Failed to load residents');
-                
-                const result = await response.json();
-                // The residents are in result.data.data
-                residents = result.data?.data || [];
-                
-                residentSelect.innerHTML = '';
-                if (residents.length === 0) {
-                    residentSelect.innerHTML = '<option value="">No residents found</option>';
-                    showEmptyState('No residents yet. Create a resident to get started.');
-                    return;
-                }
-
-                residents.forEach(resident => {
-                    const option = document.createElement('option');
-                    option.value = resident.id;
-                    option.textContent = resident.name || `Resident (${resident.id.slice(0, 8)}...)`;
-                    residentSelect.appendChild(option);
-                });
-
-                // Auto-select first resident
-                if (residents.length > 0) {
-                    selectedResident = residents[0];
-                    residentSelect.value = selectedResident.id;
-                    const revision = ++residentSelectionRevision;
-                    isLoadingResident = true;
-                    sendBtn.disabled = true;
-                    chatContainer.innerHTML = '';
-                    await loadConversationHistory(selectedResident.id, revision);
-                    if (revision === residentSelectionRevision) {
-                        isLoadingResident = false;
-                        if (!currentConversationId) {
-                            showEmptyState('No conversation yet. Send a message to start one.');
-                        }
-                        sendBtn.disabled = !messageInput.value.trim() || isSending;
-                    }
-                }
-            } catch (error) {
-                console.error('Error loading residents:', error);
-                residentSelect.innerHTML = '<option value="">Error loading residents</option>';
-            }
-        }
-
-        // Render a non-conversational empty state; this is UI, not history.
-        function showEmptyState(content) {
-            chatContainer.innerHTML = '';
-            const emptyState = document.createElement('div');
-            emptyState.className = 'chat-empty-state';
-            emptyState.textContent = content;
-            emptyState.style.cssText = 'padding: 32px 20px; text-align: center; color: #888;';
-            chatContainer.appendChild(emptyState);
-        }
-
-        // Add message to chat
-        function addMessage(role, content, messageId = null) {
-            if (messageId) {
-                const existing = [...chatContainer.querySelectorAll('.message[data-message-id]')]
-                    .find(element => element.dataset.messageId === messageId);
-                if (existing) return;
-            }
-            chatContainer.querySelector('.chat-empty-state')?.remove();
-            const messageDiv = document.createElement('div');
-            messageDiv.className = `message ${role}`;
-            if (messageId) messageDiv.dataset.messageId = messageId;
-            
-            const roleDiv = document.createElement('div');
-            roleDiv.className = 'role';
-            roleDiv.textContent = role === 'user' ? 'You' : (role === 'assistant' ? (selectedResident?.name || 'Resident') : 'System');
-            
-            const contentDiv = document.createElement('div');
-            contentDiv.className = 'content';
-            contentDiv.textContent = content;
-            
-            messageDiv.appendChild(roleDiv);
-            messageDiv.appendChild(contentDiv);
-            chatContainer.appendChild(messageDiv);
-            
-            // Scroll to bottom
-            chatContainer.scrollTop = chatContainer.scrollHeight;
-        }
-
-        // Send a House conversation turn. The server returns canonical
-        // persisted rows for both sides; the client never polls Letta directly.
-        async function sendMessage() {
-            const text = messageInput.value.trim();
-            if (!text || !selectedResident || isSending || isLoadingResident) return;
-
-            // Bind this request to the resident/conversation selected at send
-            // time. A later UI selection cannot retarget the in-flight request.
-            const targetResident = selectedResident;
-            const selectionRevision = residentSelectionRevision;
-            const targetConversationId = currentConversationId;
-            const userMessageId = crypto.randomUUID();
-            addMessage('user', text, userMessageId);
-            messageInput.value = '';
-            isSending = true;
-            sendBtn.disabled = true;
-            loadingIndicator.classList.add('show');
-
-            try {
-                const requestBody = { message: text, id: userMessageId, idempotency_key: userMessageId };
-                if (targetConversationId) requestBody.conversation_id = targetConversationId;
-
-                const response = await apiFetch(`${API_BASE}/residents/${targetResident.id}/message`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(requestBody)
-                });
-                const result = await response.json();
-
-                if (!response.ok || !result.success) {
-                    throw new Error(result.error || `House could not accept the message: ${response.status}`);
-                }
-
-                // The House routes this endpoint to targetResident.id. Only
-                // render its result if this browser is still viewing that resident.
-                if (selectionRevision !== residentSelectionRevision) return;
-                const turn = result.data || {};
-                if (turn.user_message?.conversation_id) currentConversationId = turn.user_message.conversation_id;
-
-                if (turn.assistant_message) {
-                    const live = [...liveStreams.values()].find(item =>
-                        item.residentId === targetResident.id &&
-                        item.conversationId === currentConversationId &&
-                        item.text === turn.assistant_message.content
-                    );
-                    if (live) {
-                        chatContainer.querySelector(
-                            `.live-stream-message[data-turn-id="${CSS.escape(live.turnId)}"]`
-                        )?.remove();
-                        liveStreams.delete(live.turnId);
-                    }
-                    addMessage('assistant', turn.assistant_message.content, turn.assistant_message.id);
-                } else if (turn.status === 'cancelled') {
-                    addMessage('system', "The resident's response was stopped.");
-                } else if (turn.status === 'failed') {
-                    addMessage('system', `Your message is saved, but the resident could not complete the turn: ${turn.error || 'Unknown runtime error'}`);
-                } else if (turn.status === 'stored') {
-                    addMessage('system', turn.error || 'Your message is saved in The House; the resident runtime is unavailable.');
-                } else {
-                    addMessage('system', 'Your message is saved. The resident has not returned a reply yet.');
-                }
-            } catch (error) {
-                if (selectionRevision !== residentSelectionRevision) return;
-                console.error('Error sending message:', error);
-                addMessage('system', `Could not confirm the turn: ${error.message}. Reload conversation history before retrying to avoid duplicates.`);
-            } finally {
-                isSending = false;
-                sendBtn.disabled = isLoadingResident || !selectedResident || !messageInput.value.trim();
-                loadingIndicator.classList.remove('show');
-                await syncRuntimeRecovery(targetResident.id);
-                updateTurnControls();
-            }
-        }
-
-        async function cancelActiveTurn() {
-            if (isCancellingTurn) return;
-            const recovering = !activeTurnId && ['busy', 'unknown'].includes(runtimeRecoveryStatus);
-            if (recovering) {
-                const residentId = selectedResident?.id;
-                if (!residentId) return;
-                const confirmed = window.confirm('The previous runtime operation may still be working and could finish on its own. House will check its current state and, if it is still active, request cancellation. Continue?');
-                if (!confirmed) return;
-                isCancellingTurn = true;
-                updateTurnControls();
-                try {
-                    const response = await apiFetch(
-                        `${API_BASE}/residents/${encodeURIComponent(residentId)}/runtime-recovery/cancel`,
-                        { method: 'POST' }
-                    );
-                    const result = await response.json();
-                    if (!response.ok || !result.success) {
-                        throw new Error(result.error || `Recovery was not confirmed: ${response.status}`);
-                    }
-                    runtimeRecoveryStatus = 'none';
-                    addMessage('system', result.data?.recovered
-                        ? 'The runtime operation had already finished. You can try messaging the resident again.'
-                        : 'The previous runtime operation was cancelled and the runtime is idle. You can try messaging the resident again.');
-                    await syncConversationState();
-                } catch (error) {
-                    console.error('Could not recover resident runtime:', error);
-                    addMessage('system', `Could not recover the resident runtime: ${error.message}`);
-                    await syncRuntimeRecovery(residentId);
-                } finally {
-                    isCancellingTurn = false;
-                    updateTurnControls();
-                }
-                return;
-            }
-            if (!currentConversationId || !activeTurnId) return;
-            const conversationId = currentConversationId;
-            const turnId = activeTurnId;
-            isCancellingTurn = true;
-            updateTurnControls();
-            try {
-                const response = await apiFetch(
-                    `${API_BASE}/conversations/${encodeURIComponent(conversationId)}/turns/${encodeURIComponent(turnId)}/cancel`,
-                    { method: 'POST' }
-                );
-                const result = await response.json();
-                if (!response.ok || !result.success) {
-                    throw new Error(result.error || `House could not stop the turn: ${response.status}`);
-                }
-                activeTurnId = null;
-                updateTurnControls();
-                await syncConversationState();
-            } catch (error) {
-                console.error('Could not cancel resident turn:', error);
-                addMessage('system', `Could not stop the resident's response: ${error.message}`);
-            } finally {
-                isCancellingTurn = false;
-                updateTurnControls();
-            }
-        }
-
-        function updateTurnControls() {
-            const recovering = !activeTurnId && ['busy', 'unknown'].includes(runtimeRecoveryStatus);
-            stopBtn.hidden = !activeTurnId && !recovering;
-            stopBtn.disabled = isCancellingTurn || (!activeTurnId && !recovering);
-            stopBtn.textContent = isCancellingTurn
-                ? (recovering ? 'Checking…' : 'Stopping…')
-                : (recovering ? 'Cancel prior run' : 'Stop');
-            stopBtn.title = recovering
-                ? 'Checks whether the previous runtime operation is still active and, if so, requests cancellation. It may finish on its own.'
-                : 'Stop the active House conversation turn.';
-        }
-
-        async function syncRuntimeRecovery(residentId = selectedResident?.id) {
-            if (!residentId) return;
-            try {
-                const response = await apiFetch(
-                    `${API_BASE}/residents/${encodeURIComponent(residentId)}/runtime-recovery`,
-                    { cache: 'no-store' }
-                );
-                const result = await response.json();
-                if (!response.ok || !result.success || selectedResident?.id !== residentId) return;
-                runtimeRecoveryStatus = result.data?.available
-                    ? (result.data.status || 'unknown')
-                    : 'none';
-                updateTurnControls();
-            } catch (error) {
-                console.warn('Runtime recovery status unavailable:', error.message);
-            }
-        }
-
-        // Current conversation state
-        let currentConversationId = null;
-
-        // House live events are delivered over same-origin SSE through the
-        // authenticated client proxy. The server remains authoritative: every
-        // reconnect/refresh reconciles this transient bubble with durable turn
-        // checkpoints from /conversations/:id/state.
-        const liveStreams = new Map();
-        let eventSource = null;
-        let eventStreamReconnectSyncTimer = null;
-
-        function renderLiveStream(stream) {
-            if (!stream || !selectedResident || stream.residentId !== selectedResident.id ||
-                stream.conversationId !== currentConversationId) return;
-
-            let bubble = chatContainer.querySelector(
-                `.live-stream-message[data-turn-id="${CSS.escape(stream.turnId)}"]`
-            );
-            if (!bubble) {
-                bubble = document.createElement('div');
-                bubble.className = 'message assistant live-stream-message';
-                bubble.dataset.turnId = stream.turnId;
-                const role = document.createElement('div');
-                role.className = 'role';
-                role.textContent = selectedResident.name || 'Assistant';
-                const content = document.createElement('div');
-                content.className = 'content';
-                const status = document.createElement('div');
-                status.className = 'live-message-status';
-                status.style.cssText = 'font-size:11px;color:#999;margin-top:8px;';
-                bubble.append(role, content, status);
-                chatContainer.appendChild(bubble);
-            }
-            bubble.querySelector('.content').textContent = stream.text || '';
-            bubble.querySelector('.live-message-status').textContent = stream.status || 'Thinking…';
-            chatContainer.scrollTop = chatContainer.scrollHeight;
-        }
-
-        function restoreLiveTurn(turn, residentId) {
-            if (!turn?.id || !currentConversationId) return;
-            let stream = liveStreams.get(turn.id);
-            if (!stream) {
-                stream = {
-                    turnId: turn.id,
-                    residentId,
-                    conversationId: turn.conversation_id || currentConversationId,
-                    text: '',
-                    sequence: 0,
-                    status: 'Thinking…',
-                    terminal: false
-                };
-                liveStreams.set(turn.id, stream);
-            }
-
-            const sequence = Number(turn.stream_sequence) || 0;
-            if (sequence >= stream.sequence) {
-                stream.text = turn.stream_content || '';
-                stream.sequence = sequence;
-            }
-            const active = ['pending', 'running'].includes(turn.status);
-            if (active && !stream.terminal) {
-                stream.status = stream.text ? 'Resuming response…' : 'Thinking…';
-            } else if (!active) {
-                stream.terminal = true;
-                stream.status = ({
-                    interrupted: 'Interrupted · partial response preserved',
-                    failed: 'Failed · partial response preserved',
-                    cancelled: 'Stopped · partial response preserved'
-                })[turn.status] || 'Partial response preserved';
-            }
-            renderLiveStream(stream);
-        }
-
-        function reconcileLiveState(state, residentId) {
-            for (const turn of state?.active_turns || []) restoreLiveTurn(turn, residentId);
-            for (const turn of state?.partial_turns || []) restoreLiveTurn(turn, residentId);
-        }
-
-        function handleHouseEvent(event) {
-            let payload;
-            try { payload = JSON.parse(event.data); } catch { return; }
-            if (!selectedResident || payload.resident_id !== selectedResident.id ||
-                !payload.conversation_id) return;
-            // The first message creates its conversation server-side. Its
-            // turn.started event is the earliest point at which this browser
-            // learns that new conversation ID (the POST response may still be
-            // waiting for the entire resident turn).
-            if (!currentConversationId && payload.type === 'turn.started') {
-                currentConversationId = payload.conversation_id;
-            }
-            if (payload.conversation_id !== currentConversationId) return;
-
-            let stream = liveStreams.get(payload.turn_id);
-            if (payload.type === 'turn.started') {
-                activeTurnId = payload.turn_id;
-                updateTurnControls();
-                loadingIndicator.classList.add('show');
-                if (!stream) {
-                    stream = {
-                        turnId: payload.turn_id,
-                        residentId: payload.resident_id,
-                        conversationId: payload.conversation_id,
-                        text: '',
-                        sequence: 0,
-                        status: 'Thinking…',
-                        terminal: false
-                    };
-                    liveStreams.set(stream.turnId, stream);
-                }
-                renderLiveStream(stream);
-                return;
-            }
-            if (!stream && payload.type === 'assistant.content.delta') {
-                stream = {
-                    turnId: payload.turn_id,
-                    residentId: payload.resident_id,
-                    conversationId: payload.conversation_id,
-                    text: '',
-                    sequence: 0,
-                    status: 'Writing…',
-                    terminal: false
-                };
-                liveStreams.set(stream.turnId, stream);
-            }
-            if (!stream) return;
-
-            if (payload.sequence > stream.sequence && payload.type === 'assistant.content.delta') {
-                stream.text += payload.data?.text || '';
-                stream.sequence = payload.sequence;
-                stream.status = 'Writing…';
-            } else if (payload.type === 'tool.call.status') {
-                const status = payload.data?.status;
-                stream.status = status === 'awaiting_approval' ? 'Waiting for approval…'
-                    : status === 'executing' ? 'Using a House capability…'
-                    : status === 'succeeded' ? 'Continuing…'
-                    : 'Working…';
-            } else if (payload.type === 'turn.completed') {
-                stream.terminal = true;
-                stream.status = 'Finishing response…';
-                activeTurnId = null;
-                updateTurnControls();
-                if (!isSending) loadingIndicator.classList.remove('show');
-                window.setTimeout(() => void syncConversationState(), 150);
-            } else if (payload.type === 'turn.failed' || payload.type === 'turn.cancelled' ||
-                       payload.type === 'turn.uncertain') {
-                stream.terminal = true;
-                stream.status = 'Turn ended · partial response preserved';
-                if (activeTurnId === payload.turn_id) activeTurnId = null;
-                updateTurnControls();
-                if (!isSending) loadingIndicator.classList.remove('show');
-            }
-            renderLiveStream(stream);
-        }
-
-        async function connectHouseEvents() {
-            if (eventSource) eventSource.close();
-            eventSource = new EventSource('/api/v1/events', { withCredentials: true });
-            const eventTypes = [
-                'turn.started', 'assistant.content.delta', 'tool.call.status',
-                'turn.completed', 'turn.failed', 'turn.cancelled', 'turn.uncertain'
-            ];
-            for (const type of eventTypes) {
-                eventSource.addEventListener(type, handleHouseEvent);
-            }
-            eventSource.onopen = () => {
-                connectionStatus.textContent = 'Connected · live';
-                if (eventStreamReconnectSyncTimer) clearTimeout(eventStreamReconnectSyncTimer);
-                eventStreamReconnectSyncTimer = setTimeout(() => {
-                    void syncConversationState();
-                }, 100);
-            };
-            eventSource.onerror = () => {
-                connectionStatus.textContent = 'Reconnecting…';
-                if (eventStreamReconnectSyncTimer) clearTimeout(eventStreamReconnectSyncTimer);
-                eventStreamReconnectSyncTimer = setTimeout(() => {
-                    void syncConversationState();
-                }, 500);
-                // EventSource performs its own retry. Do not create parallel
-                // connections or replay the user's message.
-            };
-        }
-
-
-
-        // Load conversation history for a resident
-        async function loadConversationHistory(residentId, revision = residentSelectionRevision) {
-            // Clear the old recipient immediately. Never let a message typed
-            // during this load reuse the previous resident's conversation ID.
-            currentConversationId = null;
-            liveStreams.clear();
-            activeTurnId = null;
-            updateTurnControls();
-            try {
-                const conversationsResponse = await apiFetch(`${API_BASE}/residents/${residentId}/conversations`, { cache: 'no-store' });
-                if (!conversationsResponse.ok) throw new Error('Failed to load conversations');
-                const conversationsData = await conversationsResponse.json();
-                if (revision !== residentSelectionRevision || selectedResident?.id !== residentId) return;
-                const conversations = conversationsData.data || [];
-
-                if (conversations.length > 0) {
-                    const conversationId = conversations[0].id;
-                    const stateResponse = await apiFetch(
-                        `${API_BASE}/conversations/${conversationId}/state?limit=100`,
-                        { cache: 'no-store' }
-                    );
-                    if (!stateResponse.ok) throw new Error('Failed to load conversation state');
-                    const stateResult = await stateResponse.json();
-                    if (revision !== residentSelectionRevision || selectedResident?.id !== residentId) return;
-                    currentConversationId = conversationId;
-                    const state = stateResult.data || {};
-                    const activeTurn = (state.active_turns || []).find(turn => turn.status === 'running') || null;
-                    activeTurnId = activeTurn?.id || null;
-                    updateTurnControls();
-                    const messages = state.messages || [];
-                    if (messages.length > 0) {
-                        messages.forEach(msg => addMessage(msg.role, msg.content, msg.id));
-                    } else {
-                        showEmptyState('This conversation is empty. Send a message to begin.');
-                    }
-                    reconcileLiveState(state, residentId);
-                    if ((state.active_turns || []).length > 0) loadingIndicator.classList.add('show');
-                } else {
-                    showEmptyState('No conversation yet. Send a message to start one.');
-                }
-            } catch (error) {
-                if (revision !== residentSelectionRevision) return;
-                console.error('Error loading conversation history:', error);
-                addMessage('system', `Could not load this resident's history: ${error.message}`);
-            }
-        }
-
-        // Reconcile this browser with the shared House conversation snapshot.
-        // This is read-only polling of House state, never a direct Letta request.
-        async function syncConversationState() {
-            // Continue polling during a local send so this window can observe turns
-            // initiated elsewhere. Canonical message IDs prevent duplicate rows.
-            if (document.hidden || isLoadingResident || !selectedResident || conversationSyncInFlight) return;
-            const residentId = selectedResident.id;
-            const revision = residentSelectionRevision;
-            conversationSyncInFlight = true;
-            try {
-                await syncRuntimeRecovery(residentId);
-                const conversationsResponse = await apiFetch(`${API_BASE}/residents/${residentId}/conversations`);
-                if (!conversationsResponse.ok) throw new Error(`Conversation discovery failed: ${conversationsResponse.status}`);
-                const conversationsResult = await conversationsResponse.json();
-                if (revision !== residentSelectionRevision || selectedResident?.id !== residentId) return;
-                const latestConversation = (conversationsResult.data || [])[0];
-                if (!latestConversation) {
-                    activeTurnId = null;
-                    updateTurnControls();
-                    if (currentConversationId) {
-                        currentConversationId = null;
-                        chatContainer.innerHTML = '';
-                        showEmptyState('No conversation yet. Send a message to start one.');
-                    }
-                    if (!isSending) loadingIndicator.classList.remove('show');
-                    return;
-                }
-                if (currentConversationId !== latestConversation.id) {
-                    currentConversationId = latestConversation.id;
-                    chatContainer.innerHTML = '';
-                }
-                const stateResponse = await apiFetch(`${API_BASE}/conversations/${latestConversation.id}/state?limit=100`, { cache: 'no-store' });
-                if (!stateResponse.ok) throw new Error(`Conversation state refresh failed: ${stateResponse.status}`);
-                const stateResult = await stateResponse.json();
-                if (revision !== residentSelectionRevision || selectedResident?.id !== residentId ||
-                    currentConversationId !== latestConversation.id) return;
-                const state = stateResult.data || {};
-                (state.messages || []).forEach(message => addMessage(message.role, message.content, message.id));
-                reconcileLiveState(state, residentId);
-                const liveTurnIds = new Set([
-                    ...(state.active_turns || []).map(turn => turn.id),
-                    ...(state.partial_turns || []).map(turn => turn.id)
-                ]);
-                for (const [turnId, stream] of liveStreams) {
-                    if (stream.conversationId === currentConversationId && !liveTurnIds.has(turnId)) {
-                        chatContainer.querySelector(`.live-stream-message[data-turn-id="${CSS.escape(turnId)}"]`)?.remove();
-                        liveStreams.delete(turnId);
-                    }
-                }
-                const activeTurn = (state.active_turns || []).find(turn => turn.status === 'running') || null;
-                activeTurnId = activeTurn?.id || null;
-                updateTurnControls();
-                if (activeTurn) {
-                    loadingIndicator.classList.add('show');
-                } else if (!isSending) {
-                    loadingIndicator.classList.remove('show');
-                }
-            } catch (error) {
-                console.warn('Conversation synchronization unavailable:', error.message);
-            } finally {
-                conversationSyncInFlight = false;
-            }
-        }
-
-        // Event listeners
-        residentSelect.addEventListener('change', async (e) => {
-            const revision = ++residentSelectionRevision;
-            selectedResident = residents.find(r => r.id === e.target.value) || null;
-            runtimeRecoveryStatus = 'none';
-            currentConversationId = null;
-            activeTurnId = null;
-            updateTurnControls();
-            isLoadingResident = Boolean(selectedResident);
-            sendBtn.disabled = true;
-            chatContainer.innerHTML = '';
-            if (!selectedResident) {
-                isLoadingResident = false;
-                return;
-            }
-            await loadConversationHistory(selectedResident.id, revision);
-            if (revision === residentSelectionRevision) {
-                isLoadingResident = false;
-                if (!currentConversationId) {
-                    showEmptyState('No conversation yet. Send a message to start one.');
-                }
-                sendBtn.disabled = !messageInput.value.trim() || isSending;
-            }
-        });
-
-        messageInput.addEventListener('input', () => {
-            sendBtn.disabled = messageInput.value.trim() === '' || !selectedResident || isLoadingResident || isSending;
-        });
-
-        messageInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                sendMessage();
-            }
-        });
-
-        sendBtn.addEventListener('click', sendMessage);
-        stopBtn.addEventListener('click', cancelActiveTurn);
-
-        // Modal event listeners
-        addResidentBtn.addEventListener('click', () => {
-            console.log('Add Resident button clicked!');
-            openModal();
-            residentNameInput.focus();
-        });
-
-        const closeModal = () => {
-            modal.style.display = 'none';
-            residentForm.reset();
-        };
-
-        const openModal = () => {
-            console.log('Opening modal...');
-            modal.style.display = 'flex';
-        };
-
-        closeModalBtn.addEventListener('click', closeModal);
-        cancelBtn.addEventListener('click', closeModal);
-
-        // Close modal when clicking outside
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) closeModal();
-        });
-
-        // Create resident form handler
-        createResidentBtn.addEventListener('click', async () => {
-            const name = residentNameInput.value.trim();
-            const systemPrompt = residentSystemPromptInput.value.trim();
-            
-            if (!name || !systemPrompt) {
-                alert('Please fill in all required fields');
-                return;
-            }
-
-            let state = {};
-            if (residentStateInput.value.trim()) {
-                try {
-                    state = JSON.parse(residentStateInput.value.trim());
-                } catch (e) {
-                    alert('Invalid JSON in state field');
-                    return;
-                }
-            }
-
-            try {
-                const response = await apiFetch(`${API_BASE}/residents`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, system_prompt: systemPrompt, state })
-                });
-
-                const result = await response.json();
-
-                console.log('Response status:', response.status);
-                console.log('Response ok:', response.ok);
-                console.log('Response body:', result);
-
-                if (response.ok && (result.success || result.data)) {
-                    closeModal();
-                    
-                    // First get the new resident data (it's nested in result.data.data)
-                    const newResident = result.data?.data || result.data || result;
-                    
-                    // Reload residents list
-                    await loadResidents();
-                    
-                    // Auto-select the new resident (use fresh residents list)
-                    selectedResident = residents.find(r => r.id === newResident.id);
-                    if (selectedResident) {
-                        residentSelect.value = selectedResident.id;
-                        const revision = ++residentSelectionRevision;
-                        currentConversationId = null;
-                        liveStreams.clear();
-                        isLoadingResident = true;
-                        sendBtn.disabled = true;
-                        chatContainer.innerHTML = '';
-                        await loadConversationHistory(selectedResident.id, revision);
-                        if (revision === residentSelectionRevision) {
-                            isLoadingResident = false;
-                            if (!currentConversationId) {
-                                showEmptyState('Resident created. Send a message to start a conversation.');
-                            }
-                            sendBtn.disabled = !messageInput.value.trim() || isSending;
-                        }
-                    }
-                    alert(`Resident "${name}" created successfully!`);
-                } else {
-                    const errorMessage = result.error || result.message || 'Unknown error';
-                    alert(`Failed to create resident: ${errorMessage}`);
-                }
-            } catch (error) {
-                console.error('Error creating resident:', error);
-                const errorMsg = error.message || 'Unknown error';
-                alert(`Failed to create resident. Error: ${errorMsg}\n\nCheck browser console for details.`);
-            }
-        });
-
-        // Initialize only after the House owner session is established.
-        (async () => {
-            try {
-                if (!(await checkSession())) {
-                    const authenticated = await requestLogin();
-                    if (!authenticated) return;
-                } else {
-                    connectionStatus.textContent = 'Authenticated';
-                }
-                await loadResidents();
-                await connectHouseEvents();
-                window.setInterval(syncConversationState, 1500);
-                document.addEventListener('visibilitychange', () => {
-                    if (!document.hidden) syncConversationState();
-                });
-                syncConversationState();
-            } catch (error) {
-                console.error('House connection error:', error);
-                connectionStatus.textContent = 'Server unavailable';
-                residentSelect.innerHTML = '<option value="">House server unavailable</option>';
-                loginError.textContent = error.message;
-                loginModal.style.display = 'flex';
-            }
-        })();
-    </script>
+    <div class="modal hidden" id="houseSettingsModal"><div class="modal-content"><div class="modal-header"><h2 class="modal-title">House Settings</h2><button class="close-btn" id="closeSettingsBtn">&times;</button></div><div class="form-group"><label class="form-label" for="defaultModel">Default model for new residents</label><select class="form-input" id="defaultModel"><option value="ollama/qwen3:0.6b">ollama/qwen3:0.6b</option></select><small style="color:#888">Changing this does not alter existing residents.</small></div><div class="form-actions"><button class="btn btn-secondary" id="cancelSettingsBtn">Cancel</button><button class="btn btn-primary" id="saveSettingsBtn">Save Settings</button></div></div></div>
+    <div class="modal hidden" id="editResidentModal"><div class="modal-content"><div class="modal-header"><h2 class="modal-title">Resident Configuration</h2><button class="close-btn" id="closeEditResidentBtn">&times;</button></div><div class="form-group"><label class="form-label" for="editResidentName">Name</label><input class="form-input" id="editResidentName" maxlength="100"></div><div class="form-group"><label class="form-label" for="editResidentPrompt">Personality / system prompt</label><textarea class="form-input textarea" id="editResidentPrompt"></textarea></div><div class="form-group"><label class="form-label" for="editResidentModel">Assigned model</label><select class="form-input" id="editResidentModel"></select></div><section class="capability-section" style="margin-bottom:18px"><h3 class="form-label" style="margin-bottom:8px">Resident autonomy</h3><label style="display:flex;align-items:center;gap:10px;color:#eee"><input type="checkbox" id="editResidentAutonomy"> Enable scheduled autonomy</label><p style="color:#999;font-size:0.82rem;line-height:1.45;margin-top:8px">This is reversible. Turning it off pauses future scheduled planning cycles; it does not delete past autonomy sessions, memories, goals, or tasks. A cycle already in progress may finish.</p><div class="capability-status" id="editResidentAutonomyStatus" role="status" aria-live="polite"></div></section><section class="capability-section" aria-labelledby="residentToolsHeading"><h3 class="form-label" id="residentToolsHeading">House capabilities &amp; permissions</h3><p style="color:#999;font-size:0.82rem;line-height:1.45">These are the House capabilities exposed to resident sessions. Check a capability to authorize its use; uncheck to revoke access. Authorization is checked again when a tool is executed. Proposals do not install or execute code.</p><div class="capability-list" id="residentCapabilityList"><span style="color:#888">Loading House capabilities…</span></div><div class="capability-status" id="residentCapabilityStatus" role="status" aria-live="polite"></div></section><div class="form-actions"><button class="btn btn-secondary" id="cancelEditResidentBtn">Cancel</button><button class="btn btn-primary" id="saveEditResidentBtn">Save Resident</button></div></div></div>
+    <div class="modal hidden" id="memoryPalaceModal" role="dialog" aria-modal="true" aria-labelledby="memoryPalaceTitle">
+        <div class="modal-content palace-modal-content">
+            <div class="modal-header"><h2 class="modal-title" id="memoryPalaceTitle">Memory Palace</h2><button class="close-btn" id="closeMemoryPalaceBtn" aria-label="Close Memory Palace">&times;</button></div>
+            <p class="palace-intro">A resident's saved memories, arranged as shelves. Original conversations and experiences remain in House history; these are durable memory records derived from them.</p>
+            <div class="palace-toolbar">
+                <input class="form-input" id="memoryPalaceSearch" type="search" placeholder="Search this resident's memories…" maxlength="200" />
+                <button class="btn btn-secondary" id="memoryPalaceSearchBtn">Search</button>
+                <button class="btn btn-secondary" id="memoryPalaceClearBtn">Clear</button>
+            </div>
+            <div class="palace-status" id="memoryPalaceStatus" role="status" aria-live="polite">Select a resident to explore their memories.</div>
+            <div class="palace-layout">
+                <div class="palace-shelves" id="memoryPalaceShelves"></div>
+                <aside class="palace-detail" id="memoryPalaceDetail" aria-live="polite"><h3>Memory details</h3><p class="palace-detail-content">Choose a memory from a shelf to inspect it.</p></aside>
+            </div>
+        </div>
+    </div>
+    <script type="module" src="/src/ui/client.js"></script>
 </body>
 </html>

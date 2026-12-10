@@ -19,8 +19,8 @@ test('client serves the first-party House chat UI module and model catalog', () 
 test('chat uses safe Markdown rendering for persisted and live assistant content', () => {
   assert.match(client, /function appendInlineMarkdown/);
   assert.match(client, /function renderMarkdown/);
-  assert.match(client, /renderMarkdown\(content, message\.content\)/);
-  assert.match(client, /renderMarkdown\(content, stream\.text\)/);
+  assert.match(client, /renderMarkdown\(contentDiv, message\.content\)/);
+  assert.match(client, /renderMarkdown\(content, item\.text\)/);
   assert.doesNotMatch(client, /innerHTML\s*=\s*(?:message\.content|stream\.text)/);
 });
 
@@ -96,7 +96,7 @@ test('resident and House settings are available without moving state into the cl
 
 test('message submission remains House-owned and protected against duplicate retries', () => {
   assert.match(client, /idempotency_key/);
-  assert.match(client, /\/residents\/\$\{encodeURIComponent\(selectedResidentId\)\}\/message/);
+  assert.match(client, /\/conversations\/\$\{targetConversationId\}\/messages/);
   assert.doesNotMatch(client, /localhost:8283|127\.0\.0\.1:8283|letta\.ai\/api/);
 });
 

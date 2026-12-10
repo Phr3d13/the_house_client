@@ -109,3 +109,15 @@ test('client static server prevents path traversal while serving the UI module t
   assert.match(server, /assetPath\.startsWith\(__dirname \+ path\.sep\)/);
   assert.match(server, /X-Content-Type-Options/);
 });
+
+test('resident visual identity is fetched from House and only owner-approved palettes are applied', () => {
+  assert.match(client, /loadResidentVisualIdentity/);
+  assert.match(client, /visual-identity/);
+  assert.match(client, /applyResidentPalette\(identity\.active_palette\)/);
+  assert.match(client, /Approve palette/);
+  assert.match(client, /Decline/);
+  assert.match(client, /visual-identity\/proposals/);
+  assert.match(html, /--house-bg/);
+  assert.match(html, /--house-assistant-message/);
+  assert.match(html, /\.palette-swatches/);
+});

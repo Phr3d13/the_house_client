@@ -158,7 +158,7 @@ const server = http.createServer(async (req, res) => {
     if (relativePath === 'index.html') {
       const version = await getClientVersion();
       const html = data.toString('utf8')
-        .replace('<head>', `<head>\\n    <meta name="house-client-version" content="${version}">`)
+        .replace('<head>', \`<head>\n    <meta name="house-client-version" content="\${version}">\`)
         .replace('src="/src/ui/client.js"', `src="/src/ui/client.js?v=${version}"`);
       data = Buffer.from(html);
     }

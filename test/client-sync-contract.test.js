@@ -7,13 +7,11 @@ import path from 'node:path';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = await readFile(path.join(root, 'index.html'), 'utf8');
 const client = await readFile(path.join(root, 'src/ui/client.js'), 'utf8');
-const modelCatalog = await readFile(path.join(root, 'src/ui/model-catalog.js'), 'utf8');
 const server = await readFile(path.join(root, 'server.js'), 'utf8');
 
 test('client serves the first-party House chat module and shared model catalog', () => {
   assert.match(html, /<script type="module" src="\/src\/ui\/client\.js"><\/script>/);
-  assert.match(client, /from "\.\/model-catalog\.js"/);
-  assert.match(modelCatalog, /mergeModelCatalogs/);
+  assert.doesNotMatch(client, /model-catalog\.js/);
 });
 
 test('standalone client is a chat/work interface, not a House administration panel', () => {

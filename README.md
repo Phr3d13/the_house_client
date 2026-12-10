@@ -1,21 +1,21 @@
 # The House Client
 
-A standalone local web client for The House AI residents. Its chat interface is kept feature-aligned with the first-party server WebUI while remaining independently served through a same-origin authenticated API proxy.
+A focused local chat and work interface for The House AI residents. House administration remains in the server's built-in WebUI; this standalone client is for communicating and collaborating with residents.
 
-## Chat and resident features
+## Chat and work features
 
 - Owner-key sign-in through an HttpOnly House session cookie; the key is never persisted in browser storage.
-- Resident discovery, creation, selection, editing, activation/deactivation, model selection, autonomy controls, and per-resident capability controls.
-- Canonical conversation history, conversation discovery, and cross-client synchronization.
-- Authenticated Server-Sent Events for incremental assistant output, turn lifecycle, and tool activity, with durable checkpoint reconciliation after refresh/reconnect.
+- Read-only resident list and resident selection.
+- Canonical conversation history and conversation discovery.
+- Authenticated Server-Sent Events for incremental assistant output, turn lifecycle, and tool activity.
 - Safe Markdown rendering for user and assistant messages, including live output.
 - Separate assistant message segments around tool calls, with human-readable tool-use notices.
 - Durable tool-use notices reconstructed from the House conversation journal.
+- Contextual, one-shot tool approval prompts in the relevant resident conversation.
+- Cross-client conversation synchronization and durable checkpoint recovery after refresh/reconnect.
 - Active-turn cancellation and guarded recovery for unresolved runtime operations.
-- Owner tool-approval queue with approve-once/deny decisions, plus resident tool-proposal review.
-- Memory Palace browsing and search for resident memories.
-- House settings and provider/model selection.
-- Connection and event-stream status indicators.
+
+Resident creation and configuration, model/provider settings, autonomy controls, capability permissions, tool-proposal administration, Memory Palace browsing, and system diagnostics remain in the server WebUI.
 
 The client does not own resident identity, memory, or conversation persistence. The House server remains authoritative.
 
@@ -45,7 +45,7 @@ Run the maintained client regression suite with:
 npm test
 ```
 
-The suite uses Node's built-in test runner and has no additional dependencies. It checks chat rendering, streaming/recovery, durable tool activity, owner approvals, resident controls, memory browsing, API boundaries, and the authenticated SSE proxy.
+The suite uses Node's built-in test runner and has no additional dependencies. It checks the chat/work boundary, Markdown rendering, streaming/recovery, durable tool activity, contextual approvals, House API boundaries, and the authenticated SSE proxy.
 
 These are source-contract regression tests, not a full browser automation suite. They do not launch a real browser, House server, runtime, or Ollama model, and they do not replace manual end-to-end testing.
 
@@ -69,7 +69,7 @@ If sign-in reports that owner authentication is not configured, configure `HOUSE
 
 ## API behavior
 
-The browser uses same-origin `/api/*` paths, including the House v1 resident, conversation, event-stream, tool-approval, tool-proposal, settings, model, and memory endpoints. The proxy forwards these requests without implementing a second data or authorization layer.
+The browser uses same-origin `/api/*` paths to House v1 resident, conversation, event-stream, and one-shot tool-approval endpoints. Approval cards are scoped to the selected resident's conversation; broader approval administration remains in the server WebUI.
 
 The client does not connect to Letta directly. House remains authoritative for resident identity, authorization, runtime activity, memory, and conversation history.
 

@@ -6,91 +6,109 @@ import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = await readFile(path.join(root, 'index.html'), 'utf8');
+const client = await readFile(path.join(root, 'src/ui/client.js'), 'utf8');
+const modelCatalog = await readFile(path.join(root, 'src/ui/model-catalog.js'), 'utf8');
 const server = await readFile(path.join(root, 'server.js'), 'utf8');
-const script = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
-  .map(match => match[1])
-  .filter(source => source.trim())
-  .join('\n');
 
-test('client polls House-owned conversation state on a bounded interval', () => {
-  assert.match(script, /window\.setInterval\(syncConversationState,\s*1500\)/);
-  assert.match(script, /apiFetch/);
-  assert.match(script, /\/conversations\/\$\{latestConversation\.id\}\/state\?limit=100/);
+test('client serves the first-party House chat UI module and model catalog', () => {
+  assert.match(html, /<script type="module" src="\/src\/ui\/client\.js"><\/script>/);
+  assert.match(client, /from "\.\/model-catalog\.js"/);
+  assert.match(modelCatalog, /mergeModelCatalogs/);
 });
 
-test('client refreshes shared state when a backgrounded tab becomes visible', () => {
-  assert.match(script, /document\.addEventListener\('visibilitychange'/);
-  assert.match(script, /if \(!document\.hidden\) syncConversationState\(\)/);
+test('chat uses safe Markdown rendering for persisted and live assistant content', () => {
+  assert.match(client, /function appendInlineMarkdown/);
+  assert.match(client, /function renderMarkdown/);
+  assert.match(client, /renderMarkdown\(content, message\.content\)/);
+  assert.match(client, /renderMarkdown\(content, stream\.text\)/);
+  assert.doesNotMatch(client, /innerHTML\s*=\s*(?:message\.content|stream\.text)/);
 });
 
-test('client avoids overlapping synchronization requests', () => {
-  assert.match(script, /conversationSyncInFlight/);
-  assert.match(script, /conversationSyncInFlight = true/);
-  assert.match(script, /conversationSyncInFlight = false/);
+test('assistant output is split into separate message segments around tool calls', () => {
+  assert.match(client, /segments:/);
+  assert.match(client, /pendingSegmentBreak/);
+  assert.match(client, /tool\.call\.status/);
+  assert.match(client, /renderLiveStream/);
 });
 
-test('client keeps polling shared activity during local sends', () => {
-  assert.match(script, /Continue polling during a local send/);
-  assert.match(script, /if \(document\.hidden \|\| isLoadingResident \|\| !selectedResident \|\| conversationSyncInFlight\) return/);
-  assert.doesNotMatch(script, /if \(document\.hidden \|\| isSending \|\| isLoadingResident \|\| !selectedResident \|\| conversationSyncInFlight\) return/);
+test('tool-use notices are shown live and reconstructed from durable House state', () => {
+  assert.match(client, /renderToolCallNotice/);
+  assert.match(client, /tool_calls/);
+  assert.match(client, /Jarvis used \$\{capability\}/);
+  assert.match(client, /tool-use-notice/);
 });
 
-test('messages are deduplicated by canonical House message ID', () => {
-  assert.match(script, /data-message-id/);
-  assert.match(script, /element\.dataset\.messageId === messageId/);
-  assert.match(script, /addMessage\(message\.role, message\.content, message\.id\)/);
+test('authenticated House SSE streams deltas, tool status, and turn lifecycle events', () => {
+  assert.match(client, /new EventSource\(.*\/api\/v1\/events/);
+  for (const event of ['turn.started', 'turn.progress', 'tool.call.status', 'assistant.content.delta', 'turn.completed', 'turn.failed', 'turn.cancelled', 'turn.uncertain']) {
+    assert.ok(client.includes(event), `missing House event listener: ${event}`);
+  }
 });
 
-test('shared active turns control the resident thinking indicator', () => {
-  assert.match(script, /state\.active_turns \|\| \[\]/);
-  assert.match(script, /loadingIndicator\.classList\.add\('show'\)/);
-  assert.match(script, /loadingIndicator\.classList\.remove\('show'\)/);
+test('conversation UI restores canonical messages and durable partial-turn checkpoints', () => {
+  assert.match(client, /partial_turns/);
+  assert.match(client, /restoreConversationStreamCheckpoints/);
+  assert.match(client, /renderConversationMessages/);
 });
 
-test('client discovers conversations created by another interface', () => {
-  assert.match(script, /\/residents\/\$\{residentId\}\/conversations/);
-  assert.match(script, /currentConversationId !== latestConversation\.id/);
+test('chat supports active-turn cancellation and guarded runtime recovery', () => {
+  assert.match(html, /id="stopBtn"/);
+  assert.match(client, /cancelActiveTurn/);
+  assert.match(client, /runtime-recovery\/cancel/);
+  assert.match(client, /runtime-recovery/);
 });
 
-test('client discards stale responses after resident selection changes', () => {
-  assert.match(script, /residentSelectionRevision/);
-  assert.match(script, /revision !== residentSelectionRevision/);
-  assert.match(script, /selectedResident\?\.id !== residentId/);
+test('owner can review pending tool approvals from the chat client', () => {
+  assert.match(html, /id="toolApprovalsBtn"/);
+  assert.match(client, /loadToolApprovals/);
+  assert.match(client, /Approve once/);
+  assert.match(client, /decision, reason/);
+  assert.match(client, /startToolApprovalWatch/);
 });
 
-test('client uses House APIs and does not connect to Letta directly', () => {
-  assert.match(script, /const API_BASE/);
-  assert.doesNotMatch(script, /localhost:8283|127\.0\.0\.1:8283|letta\.ai\/api/);
+test('owner can review resident tool proposals', () => {
+  assert.match(html, /id="toolProposalsBtn"/);
+  assert.match(client, /openToolProposals/);
+  assert.match(client, /\/api\/tools\/proposals/);
 });
 
-test('message submission uses an idempotency key to protect retries', () => {
-  assert.match(script, /idempotency_key: userMessageId/);
-  assert.match(script, /Idempotency-Key|idempotency_key/);
+test('resident controls expose autonomy and capability configuration', () => {
+  assert.match(html, /id="editResidentAutonomy"/);
+  assert.match(html, /id="residentCapabilityList"/);
+  assert.match(client, /updateResidentAutonomy/);
+  assert.match(client, /updateResidentCapability/);
 });
 
-test('client exposes owner cancellation for the active House conversation turn', () => {
-  assert.match(html, /id="stop-btn"/);
-  assert.match(script, /activeTurnId/);
-  assert.match(script, /stopBtn\.addEventListener\('click', cancelActiveTurn\)/);
-  assert.match(script, /turns\/\$\{encodeURIComponent\(turnId\)\}\/cancel/);
-  assert.match(script, /Could not stop the resident's response/);
+test('Memory Palace provides resident-scoped memory browsing and search', () => {
+  assert.match(html, /id="memoryPalaceBtn"/);
+  assert.match(client, /function loadMemoryPalace/);
+  assert.match(client, /\/memories\?/);
+  assert.match(client, /renderMemoryPalace/);
 });
 
-
-test('client subscribes to authenticated House SSE and renders incremental assistant deltas', () => {
-  assert.match(script, /new EventSource\('\/api\/v1\/events', \{ withCredentials: true \}\)/);
-  assert.match(script, /'assistant\.content\.delta'/);
-  assert.match(script, /stream\.text \+= payload\.data\?\.text/);
-  assert.match(script, /await connectHouseEvents\(\)/);
+test('resident and House settings are available without moving state into the client', () => {
+  assert.match(html, /id="houseSettingsBtn"/);
+  assert.match(html, /id="editResidentBtn"/);
+  assert.match(client, /openSettings/);
+  assert.match(client, /saveResidentConfiguration/);
+  assert.match(client, /fetchResidents/);
 });
 
-test('client restores durable partial-turn checkpoints while retaining polling recovery', () => {
-  assert.match(script, /state\?\.partial_turns \|\| \[\]/);
-  assert.match(script, /reconcileLiveState\(state, residentId\)/);
-  assert.match(script, /window\.setInterval\(syncConversationState, 1500\)/);
+test('message submission remains House-owned and protected against duplicate retries', () => {
+  assert.match(client, /idempotency_key/);
+  assert.match(client, /\/residents\/\$\{encodeURIComponent\(selectedResidentId\)\}\/message/);
+  assert.doesNotMatch(client, /localhost:8283|127\.0\.0\.1:8283|letta\.ai\/api/);
 });
 
-test('client proxy closes upstream House SSE when the browser disconnects', () => {
+test('client proxy preserves authenticated same-origin API access and closes orphaned SSE requests', () => {
+  assert.match(server, /pathname\.startsWith\('\/api\/'\)/);
+  assert.match(server, /headers\.origin = API_TARGET\.origin/);
   assert.match(server, /res\.once\('close', closeUpstream\)/);
   assert.match(server, /upstream\.on\('close', \(\) => res\.off\('close', closeUpstream\)\)/);
+});
+
+test('client static server prevents path traversal while serving the UI module tree', () => {
+  assert.match(server, /path\.resolve\(__dirname, relativePath\)/);
+  assert.match(server, /assetPath\.startsWith\(__dirname \+ path\.sep\)/);
+  assert.match(server, /X-Content-Type-Options/);
 });

@@ -1718,6 +1718,7 @@ async function init() {
         }
     });
     window.addEventListener("focus", () => {
+        void checkClientVersion();
         maybeReloadForClientUpdate();
     });
 

@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 import https from 'node:https';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -15,6 +16,19 @@ if (!['http:', 'https:'].includes(API_TARGET.protocol) || API_TARGET.pathname !=
 }
 
 const apiTransport = API_TARGET.protocol === 'https:' ? https : http;
+
+async function getClientVersion() {
+  const files = [
+    path.join(__dirname, 'index.html'),
+    path.join(__dirname, 'src/ui/client.js'),
+  ];
+  const hash = createHash('sha256');
+  for (const file of files) {
+    hash.update(path.relative(__dirname, file));
+    hash.update(await fs.readFile(file));
+  }
+  return hash.digest('hex');
+}
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -103,6 +117,27 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Public, read-only source fingerprint used by the browser to refresh
+  // this standalone client after a pull without a manual F5.
+  if (req.method === 'GET' && pathname === '/client-version') {
+    try {
+      const version = await getClientVersion();
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(JSON.stringify({ version }));
+    } catch (error) {
+      res.writeHead(500, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(JSON.stringify({ error: 'Could not determine client version' }));
+    }
+    return;
+  }
+
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' });
     res.end('Method not allowed');
@@ -118,9 +153,20 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    const data = await fs.readFile(assetPath);
+    let data = await fs.readFile(assetPath);
     const contentType = mimeTypes[path.extname(assetPath).toLowerCase()] || 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': contentType, 'X-Content-Type-Options': 'nosniff' });
+    if (relativePath === 'index.html') {
+      const version = await getClientVersion();
+      const html = data.toString('utf8')
+        .replace('<head>', `<head>\\n    <meta name="house-client-version" content="${version}">`)
+        .replace('src="/src/ui/client.js"', `src="/src/ui/client.js?v=${version}"`);
+      data = Buffer.from(html);
+    }
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
     if (req.method === 'HEAD') res.end();
     else res.end(data);
   } catch (error) {

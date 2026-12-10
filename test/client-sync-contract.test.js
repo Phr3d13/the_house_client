@@ -119,6 +119,19 @@ test('client static server prevents path traversal while serving the UI module t
   assert.match(server, /X-Content-Type-Options/);
 });
 
+test('standalone client serves a live UI fingerprint and disables stale static asset caching', () => {
+  assert.match(server, /createHash\('sha256'\)/);
+  assert.match(server, /async function getClientVersion\(\)/);
+  assert.match(server, /pathname === '\/client-version'/);
+  assert.match(server, /'Cache-Control': 'no-store'/);
+  assert.match(server, /house-client-version/);
+  assert.match(server, /src="\/src\/ui\/client\.js\?v=/);
+  assert.match(server, /relativePath === 'index\.html'/);
+  assert.match(client, /fetch\("\/client-version", \{\s*cache: "no-store"/);
+  assert.match(client, /window\.setInterval\(\(\) => \{ void checkClientVersion\(\); maybeReloadForClientUpdate\(\); \}, 10_000\)/);
+  assert.match(client, /window\.addEventListener\("focus", \(\) => \{[\s\S]{0,120}checkClientVersion\(\)/);
+});
+
 test('resident visual identity is fetched from House and only owner-approved palettes are applied', () => {
   assert.match(client, /loadResidentVisualIdentity/);
   assert.match(client, /visual-identity/);

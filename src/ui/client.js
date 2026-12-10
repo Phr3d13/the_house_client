@@ -1,6 +1,6 @@
 /**
  * The House Client
- * Chat and work interface for existing House residents
+ * Simple web UI for managing and chatting with AI residents
  */
 
 const API_BASE_URL = `${window.location.origin}/api/v1`;
@@ -72,7 +72,7 @@ async function apiFetch(input, init = {}) {
     // The key is not persisted in browser storage or sent with ordinary API
     // requests. The server retains it only as an HttpOnly session cookie.
     // The initial session probe may have run before this login completed. Start
-    // contextual one-shot approval prompts now that this browser has an owner session.
+    // contextual one-shot approval prompts after owner authentication.
     startToolApprovalWatch();
     return fetch(input, options);
 }
@@ -187,6 +187,815 @@ const chatContainer = document.getElementById("chatContainer");
 const messageInput = document.getElementById("messageInput");
 const sendBtn = document.getElementById("sendBtn");
 const stopBtn = document.getElementById("stopBtn");
+
+// Modal elements
+const addResidentModal = document.getElementById("addResidentModal");
+const closeModalBtn = document.getElementById("closeModalBtn");
+const cancelAddBtn = document.getElementById("cancelAddBtn");
+const saveResidentBtn = document.getElementById("saveResidentBtn");
+const residentNameInput = document.getElementById("residentName");
+const residentPromptInput = document.getElementById("residentSystemPrompt");
+
+/**
+ * Fetch residents from the API
+ */
+let residentsRefreshInFlight = false;
+
+async function fetchResidents({ quiet = false } = {}) {
+    if (residentsRefreshInFlight) return;
+    residentsRefreshInFlight = true;
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/residents`, { cache: "no-store" });
+        if (!response.ok) throw new Error(`Failed to fetch residents: ${response.status}`);
+        const result = await response.json();
+        // API returns {success: true, data: {data: [...], pagination: {...}}}
+        residents = result.data?.data || result.data || [];
+        renderResidentList();
+    } catch (error) {
+        console.error("Error fetching residents:", error);
+        if (!quiet) showSystemMessage(`Error loading residents: ${error.message}`);
+    } finally {
+        residentsRefreshInFlight = false;
+    }
+}
+
+/**
+ * Render the resident list in the sidebar
+ */
+function isResidentActive(residentId) {
+    const resident = residents.find(item => item.id === residentId);
+    // Older House records without a lifecycle field retain the backend's
+    // compatibility behavior and are treated as active.
+    return Boolean(resident) && (!resident.status || resident.status === "active");
+}
+
+function updateSendButton() {
+    const inactive = Boolean(selectedResidentId) && !isResidentActive(selectedResidentId);
+    sendBtn.disabled = !selectedResidentId || inactive ||
+        isResidentLoading(selectedResidentId) || sendingResidentIds.has(selectedResidentId);
+    sendBtn.title = inactive
+        ? "This resident is deactivated and cannot receive new messages."
+        : "Send a message to the selected resident.";
+}
+
+function renderResidentList() {
+    residentList.innerHTML = "";
+
+    if (residents.length === 0) {
+        residentList.innerHTML = '<div style="padding: 16px; color: #888; line-height:1.5">No residents are available yet. Create and configure residents in the House admin panel.</div>';
+        return;
+    }
+
+    residents.forEach(resident => {
+        const residentItem = document.createElement("div");
+        residentItem.className = "resident-item";
+        if (resident.id === selectedResidentId) residentItem.classList.add("active");
+        const lifecycleLabel = resident.status === "active"
+            ? "Active"
+            : (resident.status === "deactivated" ? "Deactivated" : (resident.status || "Unknown"));
+        const name = document.createElement("div");
+        name.className = "resident-name";
+        name.textContent = resident.name || "Unnamed resident";
+        const status = document.createElement("div");
+        status.className = "resident-status";
+        status.textContent = lifecycleLabel;
+        status.title = "House participation state, not online presence or live activity";
+        residentItem.append(name, status);
+        residentItem.addEventListener("click", () => selectResident(resident.id));
+        residentList.appendChild(residentItem);
+    });
+}
+
+/**
+ * Select a resident and load their conversations
+ */
+async function selectResident(residentId) {
+    const revision = ++residentSelectionRevision;
+    selectedResidentId = residentId;
+    activeConversationId = null;
+    activeTurnId = null;
+    activeTurnOutcomeUncertain = false;
+    isCancellingTurn = false;
+    runtimeRecoveryStatus = 'none';
+    updateTurnControls();
+    conversations = [];
+    beginResidentLoad(residentId);
+    updateSendButton();
+    editResidentBtn.disabled = !residentId;
+    memoryPalaceBtn.disabled = !residentId;
+    chatContainer.innerHTML = "";
+    renderResidentList();
+    try {
+        await loadConversations(residentId, revision);
+        if (revision === residentSelectionRevision) {
+            renderActiveStreamsForResident(residentId);
+            setResidentThinking(
+                Boolean(activeTurnId || liveResidentActivity.has(residentId)),
+                liveResidentActivity.get(residentId) || "thinking"
+            );
+            await syncRuntimeRecovery(residentId);
+        }
+    } finally {
+        endResidentLoad(residentId);
+        // Always refresh the composer state for the currently selected resident.
+        // Older overlapping selections must not clear or strand another resident's
+        // loading state.
+        updateSendButton();
+    }
+}
+
+/**
+ * Load conversations for a resident. A selection revision prevents slower
+ * responses for a previously selected resident from replacing the current
+ * resident's conversation.
+ */
+async function loadConversations(residentId, revision = residentSelectionRevision) {
+    const selectionStartedAt = performance.now();
+    let discoveryFetchMs = null;
+    let discoveryParseMs = null;
+    try {
+        const discoveryFetchStartedAt = performance.now();
+        const response = await apiFetch(`${API_BASE_URL}/residents/${residentId}/conversations`, { cache: "no-store" });
+        discoveryFetchMs = performance.now() - discoveryFetchStartedAt;
+        if (!response.ok) throw new Error(`Failed to fetch conversations: ${response.status}`);
+        const discoveryParseStartedAt = performance.now();
+        const result = await response.json();
+        discoveryParseMs = performance.now() - discoveryParseStartedAt;
+        if (revision !== residentSelectionRevision || residentId !== selectedResidentId) return;
+        conversations = result.data || [];
+        if (conversations.length > 0) {
+            await loadConversationHistory(conversations[0].id, revision);
+        } else {
+            activeConversationId = null;
+            showEmptyState("No conversation yet. Send a message to start one.");
+        }
+        console.info("[House UI timing] Resident selection", {
+            conversationCount: conversations.length,
+            discoveryFetchMs: Math.round(discoveryFetchMs),
+            discoveryParseMs: Math.round(discoveryParseMs),
+            selectionToHistoryReadyMs: Math.round(performance.now() - selectionStartedAt),
+        });
+    } catch (error) {
+        if (revision !== residentSelectionRevision) return;
+        console.error("Error loading conversations:", error);
+        showSystemMessage(`Error loading conversations: ${error.message}`);
+    }
+}
+
+/**
+ * Load message history for a conversation, only applying it if the same
+ * resident selection is still current when the request completes.
+ */
+async function loadConversationHistory(conversationId, revision = residentSelectionRevision) {
+    if (revision !== residentSelectionRevision) return;
+    // Capture the resident associated with this selection. The history request
+    // is asynchronous, so do not rely on an undeclared/global residentId.
+    const residentId = selectedResidentId;
+    activeConversationId = conversationId;
+    chatContainer.innerHTML = "";
+
+    if (!conversationId) {
+        showEmptyState("No conversation yet. Send a message to start one.");
+        return;
+    }
+
+    try {
+        const historyFetchStartedAt = performance.now();
+        const response = await apiFetch(`${API_BASE_URL}/conversations/${conversationId}/state?limit=100`, { cache: "no-store" });
+        const historyFetchMs = performance.now() - historyFetchStartedAt;
+        if (!response.ok) throw new Error(`Failed to fetch conversation state: ${response.status}`);
+        const historyParseStartedAt = performance.now();
+        const result = await response.json();
+        const historyParseMs = performance.now() - historyParseStartedAt;
+        if (revision !== residentSelectionRevision) return;
+        const state = result.data || {};
+        const activeTurn = (state.active_turns || []).find(turn => ["pending", "running"].includes(turn.status)) || null;
+        if (activeTurn?.error) showUncertainTurnNotice(activeTurn);
+        reconcileResidentRuntimeStatus(residentId, activeTurn);
+        updateTurnControls();
+        const messages = state.messages || [];
+        const renderStartedAt = performance.now();
+        if (messages.length === 0) {
+            showEmptyState("This conversation is empty. Send a message to begin.");
+        } else {
+            renderConversationMessages(messages, state.tool_calls || []);
+        }
+        restoreConversationStreamCheckpoints(state, residentId);
+        const historyRenderMs = performance.now() - renderStartedAt;
+        setResidentThinking(
+            Boolean(activeTurn),
+            liveResidentActivity.get(selectedResidentId) || "thinking"
+        );
+        scrollToBottom();
+        console.info("[House UI timing] Conversation history", {
+            messageCount: messages.length,
+            historyFetchMs: Math.round(historyFetchMs),
+            historyParseMs: Math.round(historyParseMs),
+            historyRenderMs: Math.round(historyRenderMs),
+            historyReadyMs: Math.round(performance.now() - historyFetchStartedAt),
+        });
+    } catch (error) {
+        if (revision !== residentSelectionRevision) return;
+        console.error("Error loading messages:", error);
+        showSystemMessage(`Error loading messages: ${error.message}`);
+    }
+}
+
+/**
+ * Reconcile this browser with the House-owned conversation snapshot. Polling
+ * is deliberately read-only: the server's durable turn records are the source
+ * of truth for both messages and shared resident activity.
+ */
+async function syncConversationState() {
+    // Keep polling while a local send is in flight. This lets this window observe
+    // turns initiated by another House client; canonical message IDs make the
+    // concurrent snapshot reconciliation safe for our own optimistic send too.
+    if (document.hidden || !selectedResidentId || isResidentLoading(selectedResidentId)) return;
+    if (conversationSyncInFlight) {
+        conversationSyncRequested = true;
+        return;
+    }
+    const residentId = selectedResidentId;
+    const revision = residentSelectionRevision;
+    conversationSyncInFlight = true;
+    try {
+        await syncRuntimeRecovery(residentId);
+        const conversationsResponse = await apiFetch(`${API_BASE_URL}/residents/${residentId}/conversations`);
+        if (!conversationsResponse.ok) throw new Error(`Conversation discovery failed: ${conversationsResponse.status}`);
+        const conversationsResult = await conversationsResponse.json();
+        if (revision !== residentSelectionRevision || residentId !== selectedResidentId) return;
+        const latestConversation = (conversationsResult.data || [])[0];
+        if (!latestConversation) {
+            reconcileResidentRuntimeStatus(residentId, null);
+            updateTurnControls();
+            if (activeConversationId) {
+                activeConversationId = null;
+                chatContainer.innerHTML = "";
+                showEmptyState("No conversation yet. Send a message to start one.");
+            }
+            setResidentThinking(false);
+            return;
+        }
+        if (activeConversationId !== latestConversation.id) {
+            activeConversationId = latestConversation.id;
+            chatContainer.innerHTML = "";
+        }
+        const stateResponse = await apiFetch(`${API_BASE_URL}/conversations/${latestConversation.id}/state?limit=100`, { cache: "no-store" });
+        if (!stateResponse.ok) throw new Error(`Conversation state refresh failed: ${stateResponse.status}`);
+        const stateResult = await stateResponse.json();
+        if (revision !== residentSelectionRevision || residentId !== selectedResidentId ||
+            activeConversationId !== latestConversation.id) return;
+        const state = stateResult.data || {};
+        renderConversationMessages(state.messages || [], state.tool_calls || []);
+        const activeTurn = (state.active_turns || []).find(turn => ["pending", "running"].includes(turn.status)) || null;
+        if (activeTurn?.error) showUncertainTurnNotice(activeTurn);
+        reconcileResidentRuntimeStatus(residentId, activeTurn);
+        restoreConversationStreamCheckpoints(state, residentId);
+        updateTurnControls();
+        setResidentThinking(
+            Boolean(activeTurn),
+            liveResidentActivity.get(residentId) || "thinking"
+        );
+    } catch (error) {
+        console.warn("Conversation synchronization unavailable:", error.message);
+    } finally {
+        conversationSyncInFlight = false;
+        if (conversationSyncRequested && !document.hidden) {
+            conversationSyncRequested = false;
+            queueMicrotask(() => { void syncConversationState(); });
+        }
+    }
+}
+
+/**
+ * Render a deliberately small, safe Markdown subset into DOM nodes.
+ * Raw HTML is always treated as text; links are limited to http(s) and mailto.
+ */
+function appendInlineMarkdown(parent, source) {
+    const pattern = /`([^`\n]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)|(\*\*|__)(.+?)\4|~~(.+?)~~|(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!_)_([^_\n]+)_(?!_)/g;
+    let cursor = 0;
+    let match;
+    while ((match = pattern.exec(source))) {
+        if (match.index > cursor) parent.appendChild(document.createTextNode(source.slice(cursor, match.index)));
+        if (match[1] !== undefined) {
+            const code = document.createElement("code");
+            code.textContent = match[1];
+            parent.appendChild(code);
+        } else if (match[2] !== undefined) {
+            let safeUrl = null;
+            try {
+                const parsed = new URL(match[3]);
+                if (["http:", "https:", "mailto:"].includes(parsed.protocol)) safeUrl = parsed.href;
+            } catch {}
+            if (safeUrl) {
+                const link = document.createElement("a");
+                link.href = safeUrl;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                appendInlineMarkdown(link, match[2]);
+                parent.appendChild(link);
+            } else {
+                parent.appendChild(document.createTextNode(match[0]));
+            }
+        } else if (match[4] !== undefined) {
+            const strong = document.createElement("strong");
+            appendInlineMarkdown(strong, match[5]);
+            parent.appendChild(strong);
+        } else if (match[6] !== undefined) {
+            const del = document.createElement("del");
+            appendInlineMarkdown(del, match[6]);
+            parent.appendChild(del);
+        } else {
+            const emphasis = document.createElement("em");
+            appendInlineMarkdown(emphasis, match[7] ?? match[8]);
+            parent.appendChild(emphasis);
+        }
+        cursor = pattern.lastIndex;
+    }
+    if (cursor < source.length) parent.appendChild(document.createTextNode(source.slice(cursor)));
+}
+
+function renderMarkdown(container, source) {
+    const lines = String(source ?? "").replace(/\r\n?/g, "\n").split("\n");
+    const fragment = document.createDocumentFragment();
+    let index = 0;
+
+    const appendParagraph = paragraphLines => {
+        const paragraph = document.createElement("p");
+        paragraphLines.forEach((line, lineIndex) => {
+            if (lineIndex) paragraph.appendChild(document.createElement("br"));
+            appendInlineMarkdown(paragraph, line);
+        });
+        fragment.appendChild(paragraph);
+    };
+
+    while (index < lines.length) {
+        const line = lines[index];
+        if (!line.trim()) { index++; continue; }
+
+        const fence = line.match(/^\s{0,3}```([^\s`]*)\s*$/);
+        if (fence) {
+            index++;
+            const codeLines = [];
+            while (index < lines.length && !/^\s{0,3}```\s*$/.test(lines[index])) {
+                codeLines.push(lines[index++]);
+            }
+            if (index < lines.length) index++;
+            const pre = document.createElement("pre");
+            const code = document.createElement("code");
+            if (fence[1]) code.dataset.language = fence[1].slice(0, 32);
+            code.textContent = codeLines.join("\n");
+            pre.appendChild(code);
+            fragment.appendChild(pre);
+            continue;
+        }
+
+        const heading = line.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
+        if (heading) {
+            const element = document.createElement(`h${heading[1].length}`);
+            appendInlineMarkdown(element, heading[2]);
+            fragment.appendChild(element);
+            index++;
+            continue;
+        }
+
+        if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+            fragment.appendChild(document.createElement("hr"));
+            index++;
+            continue;
+        }
+
+        if (/^\s{0,3}>/.test(line)) {
+            const quote = document.createElement("blockquote");
+            const quoteLines = [];
+            while (index < lines.length && /^\s{0,3}>/.test(lines[index])) {
+                quoteLines.push(lines[index++].replace(/^\s{0,3}>\s?/, ""));
+            }
+            const paragraph = document.createElement("p");
+            quoteLines.forEach((text, lineIndex) => {
+                if (lineIndex) paragraph.appendChild(document.createElement("br"));
+                appendInlineMarkdown(paragraph, text);
+            });
+            quote.appendChild(paragraph);
+            fragment.appendChild(quote);
+            continue;
+        }
+
+        const listMatch = line.match(/^\s{0,3}([-+*]|\d+[.)])\s+(.+)$/);
+        if (listMatch) {
+            const ordered = /^\d/.test(listMatch[1]);
+            const list = document.createElement(ordered ? "ol" : "ul");
+            while (index < lines.length) {
+                const itemMatch = lines[index].match(/^\s{0,3}([-+*]|\d+[.)])\s+(.+)$/);
+                if (!itemMatch || /^\d/.test(itemMatch[1]) !== ordered) break;
+                const item = document.createElement("li");
+                appendInlineMarkdown(item, itemMatch[2]);
+                list.appendChild(item);
+                index++;
+            }
+            fragment.appendChild(list);
+            continue;
+        }
+
+        const paragraphLines = [];
+        while (index < lines.length && lines[index].trim() &&
+            !/^\s{0,3}(```|#{1,6}\s|>|[-+*]\s|\d+[.)]\s)/.test(lines[index]) &&
+            !/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(lines[index])) {
+            paragraphLines.push(lines[index++]);
+        }
+        if (paragraphLines.length) appendParagraph(paragraphLines);
+        else index++;
+    }
+
+    container.replaceChildren(fragment);
+}
+
+/**
+ * Render a message in the chat container
+ */
+function renderMessage(message) {
+    reconcileLiveStreamWithMessage(message);
+    if (message.id) {
+        const existing = [...chatContainer.querySelectorAll(".message[data-message-id]")]
+            .find(element => element.dataset.messageId === message.id);
+        if (existing) return;
+    }
+    chatContainer.querySelector(".chat-empty-state")?.remove();
+    const messageDiv = document.createElement("div");
+    messageDiv.className = `message ${message.role}`;
+    if (message.id) messageDiv.dataset.messageId = message.id;
+
+    const metadata = typeof message.metadata === "string"
+        ? (() => { try { return JSON.parse(message.metadata); } catch { return {}; } })()
+        : (message.metadata && typeof message.metadata === "object" ? message.metadata : {});
+    const messageSource = metadata.source;
+
+    if (message.role === "user" && messageSource === "house-autonomy-cycle") {
+        const originLabel = document.createElement("div");
+        originLabel.className = "message-origin-label house-origin";
+        originLabel.textContent = "House · Scheduled autonomy";
+        originLabel.title = "This message was generated by the House autonomy scheduler, not sent by the owner.";
+        messageDiv.appendChild(originLabel);
+    } else if (message.role === "user" && messageSource === "house-agency-cycle") {
+        const originLabel = document.createElement("div");
+        originLabel.className = "message-origin-label house-origin";
+        originLabel.textContent = "House · Owner-requested planning cycle";
+        originLabel.title = "This planning prompt was generated by House after an owner request.";
+        messageDiv.appendChild(originLabel);
+    }
+
+    const contentDiv = document.createElement("div");
+    contentDiv.className = "message-content";
+    if (message.role === "assistant" || message.role === "user") renderMarkdown(contentDiv, message.content);
+    else contentDiv.textContent = message.content;
+
+    messageDiv.appendChild(contentDiv);
+    chatContainer.appendChild(messageDiv);
+    scrollToBottom();
+}
+
+/**
+ * Render the canonical message sequence, then place persisted tool-use notices
+ * immediately after the user message that initiated each House turn.
+ */
+function renderConversationMessages(messages, toolCalls = []) {
+    for (const message of messages) renderMessage(message);
+    for (const call of toolCalls) renderToolCallNotice(call);
+}
+
+function renderToolCallNotice(call) {
+    if (!call || typeof call.call_id !== "string" || typeof call.turn_id !== "string") return;
+    const existing = [...chatContainer.querySelectorAll(".tool-use-notice")]
+        .find(element => element.dataset.toolCallId === call.call_id);
+    const notice = existing || document.createElement("div");
+    notice.className = "message system tool-use-notice";
+    notice.dataset.toolCallId = call.call_id;
+    notice.dataset.toolTurnId = call.turn_id;
+    const capability = String(call.capability || "unknown capability");
+    const labels = {
+        awaiting_approval: `Jarvis requested ${capability}; waiting for approval.`,
+        requested: `Jarvis requested ${capability}.`,
+        executing: `Jarvis is using ${capability}.`,
+        succeeded: `Jarvis used ${capability}.`,
+        failed: `Jarvis tried ${capability}, but it failed.`,
+        not_executed: `Jarvis did not execute ${capability}.`,
+        uncertain: `Jarvis used ${capability}; the outcome is uncertain.`,
+    };
+    notice.textContent = labels[call.status] || `Jarvis requested ${capability}; status: ${String(call.status || "unknown")}.`;
+    notice.title = call.error ? String(call.error) : `House tool record · ${call.status || "unknown"}`;
+    if (existing) return;
+
+    const userMessage = [...chatContainer.querySelectorAll(".message[data-message-id]")]
+        .find(element => element.dataset.messageId === call.user_message_id);
+    const priorNotices = [...chatContainer.querySelectorAll(".tool-use-notice")]
+        .filter(element => element.dataset.toolTurnId === call.turn_id);
+    if (priorNotices.length) priorNotices.at(-1).after(notice);
+    else if (userMessage) userMessage.after(notice);
+    else chatContainer.appendChild(notice);
+}
+
+function updateTurnControls() {
+    if (stopBtn) {
+        const recoveryPending = !activeTurnId && ['busy', 'unknown', 'cancelling'].includes(runtimeRecoveryStatus);
+        const recoveryCancelling = recoveryPending && runtimeRecoveryStatus === 'cancelling';
+        const unresolvedTurn = Boolean(activeTurnId && activeTurnOutcomeUncertain);
+        stopBtn.hidden = !activeTurnId && !recoveryPending;
+        stopBtn.disabled = isCancellingTurn || recoveryCancelling || unresolvedTurn || (!activeTurnId && !recoveryPending);
+        stopBtn.textContent = unresolvedTurn
+            ? "Unresolved"
+            : (recoveryCancelling
+                ? "Cancelling…"
+                : (isCancellingTurn ? (recoveryPending ? "Checking…" : "Stopping…") : (recoveryPending ? "Cancel prior run" : "Stop")));
+        stopBtn.title = unresolvedTurn
+            ? "The House turn is still unresolved, but runtime cancellation was not confirmed. Do not resend the message; refresh/check the runtime before retrying."
+            : (recoveryCancelling
+                ? "A runtime recovery cancellation is already in progress."
+                : (recoveryPending
+                    ? "Checks whether the previous runtime operation is still active and, if so, requests cancellation. It may finish on its own."
+                    : "Stop the active House conversation turn."));
+    }
+}
+
+async function syncRuntimeRecovery(residentId = selectedResidentId) {
+    if (!residentId) return;
+    try {
+        const response = await apiFetch(
+            `${API_BASE_URL}/residents/${encodeURIComponent(residentId)}/runtime-recovery`,
+            { cache: "no-store" }
+        );
+        const result = await response.json();
+        if (!response.ok || !result.success) return;
+        if (residentId !== selectedResidentId) return;
+        runtimeRecoveryStatus = result.data?.available
+            ? (result.data.status || 'unknown')
+            : 'none';
+        updateTurnControls();
+    } catch (error) {
+        console.warn("Runtime recovery status unavailable:", error.message);
+    }
+}
+
+function setResidentThinking(active, activity = "thinking") {
+    const labels = {
+        thinking: "The resident is thinking...",
+        responding: "The resident is forming a response...",
+        preparing_resident_runtime: "Preparing the resident runtime...",
+        preparing_context: "Preparing conversation context...",
+        waiting_for_resident_slot: "Waiting for this resident's turn...",
+        waiting_for_model_slot: "Waiting for the model slot...",
+        model_slot_acquired: "Model slot acquired; starting inference...",
+        model_processing: "The model is processing the request...",
+        model_thinking: "The model is thinking; private reasoning is hidden...",
+        requested: "The resident requested a House capability...",
+        awaiting_approval: "Waiting for your tool approval...",
+        executing: "The resident is using a House capability...",
+        succeeded: "Tool completed; the resident is continuing...",
+        failed: "Tool failed; the resident is continuing...",
+        not_executed: "The requested capability was not executed...",
+        uncertain: "The capability outcome is uncertain...",
+    };
+    const labelText = labels[activity] || labels.thinking;
+    let indicator = chatContainer.querySelector(".resident-thinking");
+    if (active && chatContainer.querySelector(".live-stream-message")) {
+        indicator?.remove();
+        return;
+    }
+    if (active && !indicator) {
+        indicator = document.createElement("div");
+        indicator.className = "resident-thinking";
+        indicator.setAttribute("role", "status");
+        indicator.setAttribute("aria-live", "polite");
+        indicator.innerHTML = '<span class="thinking-dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="resident-thinking-label"></span>';
+        indicator.querySelector(".resident-thinking-label").textContent = labelText;
+        chatContainer.appendChild(indicator);
+        scrollToBottom();
+    } else if (active && indicator) {
+        const label = indicator.querySelector(".resident-thinking-label");
+        if (label) label.textContent = labelText;
+    } else if (!active && indicator && !sendingResidentIds.has(selectedResidentId)) {
+        indicator.remove();
+    }
+}
+
+/**
+ * Show a non-conversational empty state in the chat pane. This is UI only
+ * and must never be represented as a conversation message.
+ */
+function showEmptyState(text) {
+    chatContainer.innerHTML = "";
+    const emptyState = document.createElement("div");
+    emptyState.className = "chat-empty-state";
+    emptyState.textContent = text;
+    emptyState.style.cssText = "padding: 32px 20px; text-align: center; color: #888;";
+    chatContainer.appendChild(emptyState);
+}
+
+/**
+ * Show a system message in the chat
+ */
+function showSystemMessage(text) {
+    chatContainer.querySelector(".chat-empty-state")?.remove();
+    const messageDiv = document.createElement("div");
+    messageDiv.className = "message system";
+    messageDiv.textContent = text;
+    chatContainer.appendChild(messageDiv);
+    scrollToBottom();
+}
+
+/**
+ * Surface unresolved runtime outcomes without claiming the resident stopped.
+ * The durable House turn remains running until backend completion/cancellation
+ * is confirmed, so the owner must not blindly resend the same request.
+ */
+function showUncertainTurnNotice(turn) {
+    if (!turn || turn.status !== "running" || !turn.error) return;
+    const key = `${turn.id || turn.user_message_id || "unknown"}:${turn.error}`;
+    if (reportedUncertainTurnErrors.has(key)) return;
+    reportedUncertainTurnErrors.add(key);
+    showSystemMessage(
+        `The resident's turn is unresolved. The runtime may still be working; do not resend this message until the turn is checked. Runtime detail: ${turn.error}`
+    );
+}
+
+/**
+ * Send a message to the selected resident
+ */
+async function sendMessage() {
+    const text = messageInput.value.trim();
+    if (!text || !selectedResidentId || !isResidentActive(selectedResidentId) ||
+        isResidentLoading(selectedResidentId) || sendingResidentIds.has(selectedResidentId)) return;
+
+    // Freeze the recipient and conversation for this turn. Changing residents
+    // while the request is in flight must never retarget or misrender the reply.
+    const targetResidentId = selectedResidentId;
+    const selectionRevision = residentSelectionRevision;
+    let targetConversationId = activeConversationId;
+    sendingResidentIds.add(targetResidentId);
+    updateSendButton();
+
+    const optimisticMessage = {
+        id: crypto.randomUUID(),
+        role: "user",
+        content: text,
+        resident_id: targetResidentId,
+        conversation_id: targetConversationId,
+        created_at: new Date().toISOString()
+    };
+    renderMessage(optimisticMessage);
+    const optimisticElement = chatContainer.lastElementChild;
+    messageInput.value = "";
+    messageInput.style.height = "auto";
+
+    // The indicator is also driven by shared House turn state in other clients.
+    setResidentThinking(true);
+
+    try {
+        if (!targetConversationId) {
+            const convResponse = await apiFetch(`${API_BASE_URL}/conversations`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    resident_id: targetResidentId,
+                    title: text.substring(0, 50)
+                })
+            });
+            const convResult = await convResponse.json();
+            if (!convResponse.ok || !convResult.success) {
+                throw new Error(convResult.error || `Failed to create conversation: ${convResponse.status}`);
+            }
+            targetConversationId = convResult.data.id;
+            if (selectionRevision === residentSelectionRevision) activeConversationId = targetConversationId;
+        }
+
+        const response = await apiFetch(`${API_BASE_URL}/conversations/${targetConversationId}/messages`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: optimisticMessage.id, idempotency_key: optimisticMessage.id, role: "user", content: text })
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+            throw new Error(result.error || `House could not accept the message: ${response.status}`);
+        }
+
+        // The backend routes by the canonical conversation owner. Only update
+        // this visible pane if the user is still viewing the originating resident.
+        if (selectionRevision !== residentSelectionRevision) return;
+        const turn = result.data || {};
+        const canonicalTurn = turn.turn || null;
+        const turnStatus = turn.status || canonicalTurn?.status || "unknown";
+        activeTurnId = turnStatus === "running"
+            ? (canonicalTurn?.id || turn.id || optimisticMessage.id)
+            : null;
+        activeTurnOutcomeUncertain = Boolean(activeTurnId && (turn.outcome_uncertain || turn.error || canonicalTurn?.error));
+        updateTurnControls();
+        setResidentThinking(
+            turnStatus === "running",
+            liveResidentActivity.get(targetResidentId) || "thinking"
+        );
+        optimisticElement?.remove();
+        if (turn.user_message) renderMessage(turn.user_message);
+        if (turn.assistant_message) renderMessage(turn.assistant_message);
+        if (turnStatus === "running" && (turn.outcome_uncertain || turn.error || canonicalTurn?.error)) {
+            showUncertainTurnNotice({
+                ...(canonicalTurn || {}),
+                ...turn,
+                id: canonicalTurn?.id || turn.id || optimisticMessage.id,
+                status: turnStatus,
+                error: turn.error || canonicalTurn?.error,
+            });
+        } else if (turnStatus === "cancelled") {
+            showSystemMessage("The resident's response was stopped.");
+        } else if (turnStatus === "failed") {
+            showSystemMessage(`Your message is saved, but the resident could not complete the turn: ${turn.error || canonicalTurn?.error || "Unknown runtime error"}`);
+        } else if (turnStatus === "stored") {
+            showSystemMessage(turn.error || "Your message is saved in The House. The resident runtime is not currently available.");
+        } else if (!turn.assistant_message && turnStatus !== "running") {
+            showSystemMessage("Your message is saved. The resident has not returned a reply yet.");
+        }
+        if (conversations.length === 0) await loadConversations(targetResidentId, selectionRevision);
+    } catch (error) {
+        if (selectionRevision === residentSelectionRevision && !activeTurnId) setResidentThinking(false);
+        if (selectionRevision !== residentSelectionRevision) return;
+        console.error("Error sending message:", error);
+        showSystemMessage(`Could not confirm the turn: ${error.message}. Refresh this conversation before retrying to avoid sending it twice.`);
+    } finally {
+        sendingResidentIds.delete(targetResidentId);
+        maybeReloadForClientUpdate();
+        if (selectionRevision === residentSelectionRevision && !activeTurnId) setResidentThinking(false);
+        updateSendButton();
+        await syncRuntimeRecovery(targetResidentId);
+        updateTurnControls();
+        messageInput.focus();
+    }
+}
+
+async function cancelActiveTurn() {
+    if (isCancellingTurn) return;
+    const recovering = !activeTurnId && ['busy', 'unknown'].includes(runtimeRecoveryStatus);
+    if (recovering) {
+        const residentId = selectedResidentId;
+        if (!residentId) return;
+        const confirmed = window.confirm("The previous runtime operation may still be working and could finish on its own. House will check its current state and, if it is still active, request cancellation. Continue?");
+        if (!confirmed) return;
+        isCancellingTurn = true;
+        updateTurnControls();
+        try {
+            const response = await apiFetch(
+                `${API_BASE_URL}/residents/${encodeURIComponent(residentId)}/runtime-recovery/cancel`,
+                { method: "POST" }
+            );
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.error || `Recovery was not confirmed: ${response.status}`);
+            runtimeRecoveryStatus = 'none';
+            showSystemMessage(result.data?.recovered
+                ? "The runtime operation had already finished. You can try messaging the resident again."
+                : "The previous runtime operation was cancelled and the runtime is idle. You can try messaging the resident again.");
+            await syncConversationState();
+        } catch (error) {
+            console.error("Could not recover resident runtime:", error);
+            showSystemMessage(`Could not recover the resident runtime: ${error.message}`);
+            await syncRuntimeRecovery(residentId);
+        } finally {
+            isCancellingTurn = false;
+            updateTurnControls();
+        }
+        return;
+    }
+    if (!activeConversationId || !activeTurnId) return;
+    const conversationId = activeConversationId;
+    const turnId = activeTurnId;
+    isCancellingTurn = true;
+    updateTurnControls();
+    try {
+        const response = await apiFetch(
+            `${API_BASE_URL}/conversations/${encodeURIComponent(conversationId)}/turns/${encodeURIComponent(turnId)}/cancel`,
+            { method: "POST" }
+        );
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+            throw new Error(result.error || `House could not stop the turn: ${response.status}`);
+        }
+        activeTurnId = null;
+        if (result.data?.outcome_uncertain) {
+            activeTurnOutcomeUncertain = true;
+            showSystemMessage(result.data.message ||
+                "House stopped processing this turn, but the inference provider did not confirm backend cancellation. Its resource usage may continue; the turn remains marked uncertain.");
+        } else {
+            activeTurnOutcomeUncertain = false;
+            showSystemMessage("The resident's response was stopped.");
+        }
+        updateTurnControls();
+        maybeReloadForClientUpdate();
+        await syncConversationState();
+    } catch (error) {
+        console.error("Could not cancel resident turn:", error);
+        showSystemMessage(`Could not stop the resident's response: ${error.message}`);
+    } finally {
+        isCancellingTurn = false;
+        updateTurnControls();
+    }
+}
+
 /**
  * Scroll the conversation viewport to its latest activity.
  */
@@ -194,6 +1003,10 @@ function scrollToBottom() {
     chatContainer.scrollTop = chatContainer.scrollHeight;
 }
 
+/**
+ * Live assistant text is rendered from normalized House content events and
+ * recoverable server checkpoints. Canonical messages replace it on completion.
+ */
 /**
  * Live assistant text is rendered from normalized House content events and
  * recoverable server checkpoints. Canonical messages replace it on completion.
@@ -886,7 +1699,6 @@ async function pollToolApprovalQueue() {
         if (!result.success) throw new Error(result.error || "Could not check pending approvals");
         renderPendingApprovals(Array.isArray(result.data) ? result.data : []);
     } catch (error) {
-        // Fail closed on the server. A transient client error never approves a call.
         console.debug("Contextual tool approval refresh unavailable:", error.message);
     } finally {
         toolApprovalPollInFlight = false;

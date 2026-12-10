@@ -23,6 +23,7 @@ test('standalone client is a chat/work interface, not a House administration pan
   ]) assert.doesNotMatch(html, new RegExp(`id=["']${id}["']`), `unexpected admin control: ${id}`);
   assert.match(html, /Chat &amp; Work/);
   assert.match(html, /The House Client/);
+  assert.doesNotMatch(html, /Add Resident Modal|Memory Palace|Tool Proposals/);
   assert.match(client, /Create and configure residents in the House admin panel/);
   for (const adminFunction of [
     'openSettings', 'loadModels', 'openResidentEditor', 'saveResidentConfiguration',

@@ -8,8 +8,11 @@ A local web client for The House AI residents.
 - Lists and selects House residents.
 - Creates residents.
 - Sends resident messages through the House conversation API.
-- Loads canonical House conversation history.
+- Loads canonical House conversation history and durable active-turn checkpoints.
+- Streams resident output and tool progress live through authenticated House Server-Sent Events.
+- Restores partial assistant output after browser refreshes and SSE reconnects.
 - Synchronizes messages and active resident turns across connected clients.
+- Displays active turn state and provides a Stop control, including guarded recovery for a prior unresolved runtime operation.
 - Keeps resident identity, conversation history, and persistence on the House server.
 
 ## Requirements
@@ -69,7 +72,8 @@ The browser uses same-origin paths:
 - `/api/v1/residents/:id/message`
 - `/api/v1/residents/:id/conversations`
 - `/api/v1/conversations/:id/messages`
-- `/api/v1/conversations/:id/state` (polled by the browser to synchronize messages and resident activity across clients)
+- `/api/v1/conversations/:id/state` (canonical messages plus active/partial turn checkpoints; polled for recovery and cross-client reconciliation)
+- `/api/v1/events` (authenticated Server-Sent Events stream for immediate turn, text-delta, and tool-progress updates)
 
 The client does not connect to Letta directly. House remains authoritative for resident identity and conversation history.
 

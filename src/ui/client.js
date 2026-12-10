@@ -188,19 +188,6 @@ const messageInput = document.getElementById("messageInput");
 const sendBtn = document.getElementById("sendBtn");
 const stopBtn = document.getElementById("stopBtn");
 
-// Modal elements
-const addResidentModal = document.getElementById("addResidentModal");
-const closeModalBtn = document.getElementById("closeModalBtn");
-const cancelAddBtn = document.getElementById("cancelAddBtn");
-const saveResidentBtn = document.getElementById("saveResidentBtn");
-const residentNameInput = document.getElementById("residentName");
-const residentPromptInput = document.getElementById("residentSystemPrompt");
-
-/**
- * Fetch residents from the API
- */
-let residentsRefreshInFlight = false;
-
 async function fetchResidents({ quiet = false } = {}) {
     if (residentsRefreshInFlight) return;
     residentsRefreshInFlight = true;
@@ -281,8 +268,6 @@ async function selectResident(residentId) {
     conversations = [];
     beginResidentLoad(residentId);
     updateSendButton();
-    editResidentBtn.disabled = !residentId;
-    memoryPalaceBtn.disabled = !residentId;
     chatContainer.innerHTML = "";
     renderResidentList();
     try {

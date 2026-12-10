@@ -19,6 +19,8 @@ Resident creation and configuration, model/provider settings, autonomy controls,
 
 The client does not own resident identity, memory, or conversation persistence. The House server remains authoritative.
 
+Dedicated Personal Space, House Space, document, scratchpad, and task panels are the next work-interface phase. They are not included yet: the House server needs narrowly scoped APIs for those resident-space records before the client can browse or edit them safely. The client will not access resident data directories or Git repositories directly.
+
 ## Requirements
 
 - Node.js 20 or newer.

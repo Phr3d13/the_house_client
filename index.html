@@ -972,8 +972,6 @@
                     
                     // Reload residents list
                     await loadResidents();
-                await connectHouseEvents();
-                if (selectedResident) await loadConversationHistory(selectedResident.id);
                     
                     // Auto-select the new resident (use fresh residents list)
                     selectedResident = residents.find(r => r.id === newResident.id);
@@ -1004,6 +1002,10 @@
                     connectionStatus.textContent = 'Authenticated';
                 }
                 await loadResidents();
+                // Start the authenticated House event stream only after the
+                // owner session is established and resident list is loaded.
+                await connectHouseEvents();
+                if (selectedResident) await loadConversationHistory(selectedResident.id);
             } catch (error) {
                 console.error('House connection error:', error);
                 connectionStatus.textContent = 'Server unavailable';

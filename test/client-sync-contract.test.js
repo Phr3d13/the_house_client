@@ -81,6 +81,7 @@ test('chat supports active-turn cancellation and guarded runtime recovery', () =
 test('tool approvals appear contextually in chat and remain one-shot decisions', () => {
   assert.match(client, /function renderPendingApprovals/);
   assert.match(client, /contextual-approval-card/);
+  assert.match(html, /\.approval-decision-status/);
   assert.match(client, /filter\(request => request\.resident_id === selectedResidentId\)/);
   assert.match(client, /\/tool-approvals\/\$\{encodeURIComponent\(request\.id\)\}\/decision/);
   assert.match(client, /Approve once/);

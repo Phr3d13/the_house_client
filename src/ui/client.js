@@ -162,7 +162,6 @@ function maybeReloadForClientUpdate() {
 }
 
 async function checkClientVersion() {
-    if (!HOUSE_CLIENT_VERSION) return;
     try {
         const response = await fetch("/client-version", {
             cache: "no-store",
@@ -171,7 +170,10 @@ async function checkClientVersion() {
         });
         if (!response.ok) return;
         const result = await response.json();
-        if (typeof result.version !== "string" || result.version === HOUSE_CLIENT_VERSION) return;
+        // A page opened before fingerprint injection has no baseline. Once
+        // the endpoint exists, reload it once to acquire the embedded version.
+        if (typeof result.version !== "string" ||
+            (HOUSE_CLIENT_VERSION && result.version === HOUSE_CLIENT_VERSION)) return;
         clientUpdatePending = true;
         showClientUpdateNotice();
         maybeReloadForClientUpdate();

@@ -9,7 +9,7 @@ const html = await readFile(path.join(root, 'index.html'), 'utf8');
 const client = await readFile(path.join(root, 'src/ui/client.js'), 'utf8');
 const server = await readFile(path.join(root, 'server.js'), 'utf8');
 
-test('client serves the first-party House chat module and shared model catalog', () => {
+test('client serves the first-party House chat module without admin-only model configuration code', () => {
   assert.match(html, /<script type="module" src="\/src\/ui\/client\.js"><\/script>/);
   assert.doesNotMatch(client, /model-catalog\.js/);
 });

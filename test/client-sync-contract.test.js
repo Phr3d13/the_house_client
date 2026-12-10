@@ -6,6 +6,7 @@ import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = await readFile(path.join(root, 'index.html'), 'utf8');
+const server = await readFile(path.join(root, 'server.js'), 'utf8');
 const script = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
   .map(match => match[1])
   .filter(source => source.trim())
@@ -73,4 +74,23 @@ test('client exposes owner cancellation for the active House conversation turn',
   assert.match(script, /stopBtn\.addEventListener\('click', cancelActiveTurn\)/);
   assert.match(script, /turns\/\$\{encodeURIComponent\(turnId\)\}\/cancel/);
   assert.match(script, /Could not stop the resident's response/);
+});
+
+
+test('client subscribes to authenticated House SSE and renders incremental assistant deltas', () => {
+  assert.match(script, /new EventSource\('\/api\/v1\/events', \{ withCredentials: true \}\)/);
+  assert.match(script, /'assistant\.content\.delta'/);
+  assert.match(script, /stream\.text \+= payload\.data\?\.text/);
+  assert.match(script, /await connectHouseEvents\(\)/);
+});
+
+test('client restores durable partial-turn checkpoints while retaining polling recovery', () => {
+  assert.match(script, /state\?\.partial_turns \|\| \[\]/);
+  assert.match(script, /reconcileLiveState\(state, residentId\)/);
+  assert.match(script, /window\.setInterval\(syncConversationState, 1500\)/);
+});
+
+test('client proxy closes upstream House SSE when the browser disconnects', () => {
+  assert.match(server, /res\.once\('close', closeUpstream\)/);
+  assert.match(server, /upstream\.on\('close', \(\) => res\.off\('close', closeUpstream\)\)/);
 });

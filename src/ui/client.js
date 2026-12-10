@@ -1684,7 +1684,7 @@ async function init() {
     connectHouseEventStream();
     window.setInterval(syncConversationState, 15_000);
     void checkClientVersion();
-    window.setInterval(() => { void checkClientVersion(); maybeReloadForClientUpdate(); }, 30_000);
+    window.setInterval(() => { void checkClientVersion(); maybeReloadForClientUpdate(); }, 10_000);
     window.setInterval(() => {
         if (!document.hidden) void fetchResidents({ quiet: true });
     }, 30_000);
@@ -1695,6 +1695,10 @@ async function init() {
             maybeReloadForClientUpdate();
             void pollToolApprovalQueue();
         }
+    });
+    window.addEventListener("focus", () => {
+        void checkClientVersion();
+        maybeReloadForClientUpdate();
     });
 
     if (residents.length > 0) await selectResident(residents[0].id);

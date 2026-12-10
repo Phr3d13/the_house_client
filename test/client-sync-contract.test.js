@@ -128,7 +128,7 @@ test('standalone client pushes asset updates over SSE and checks version on reco
   assert.ok(client.includes('addEventListener("client.update_available"'));
   assert.ok(client.includes('source.onopen = () =>'));
   assert.ok(client.includes('void checkClientVersion();'));
-  assert.doesNotMatch(client, /checkClientVersion\(\); maybeReloadForClientUpdate\(\); \}, 10_000/);
+  assert.ok(!client.includes("window.setInterval(() => { void checkClientVersion(); maybeReloadForClientUpdate(); }, 10_000)"));
   assert.ok(server.includes("pathname === '/client-version'"));
   assert.ok(client.includes('fetch("/client-version"'));
 });

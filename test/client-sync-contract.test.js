@@ -24,6 +24,11 @@ test('standalone client is a chat/work interface, not a House administration pan
   assert.match(html, /Chat &amp; Work/);
   assert.match(html, /The House Client/);
   assert.match(client, /Create and configure residents in the House admin panel/);
+  for (const adminFunction of [
+    'openSettings', 'loadModels', 'openResidentEditor', 'saveResidentConfiguration',
+    'updateResidentCapability', 'updateResidentAutonomy', 'openToolProposals',
+    'loadMemoryPalace', 'createResident'
+  ]) assert.doesNotMatch(client, new RegExp(`function ${adminFunction}\\b`));
 });
 
 test('resident sidebar remains a read-only selector', () => {

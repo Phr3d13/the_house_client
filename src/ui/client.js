@@ -275,7 +275,9 @@ function applyResidentPalette(palette) {
 }
 
 async function loadResidentVisualIdentity(residentId, revision = residentSelectionRevision) {
-    applyResidentPalette(null);
+    // This function also runs during periodic conversation synchronization.
+    // Keep the currently applied palette visible while the identity request is
+    // in flight; clearing it here causes a brief default-theme flash every sync.
     try {
         const response = await apiFetch(`${API_BASE_URL}/residents/${encodeURIComponent(residentId)}/visual-identity`, { cache: "no-store" });
         if (!response.ok) throw new Error(`Visual identity request failed: ${response.status}`);
@@ -354,6 +356,8 @@ function renderPaletteReviewCard(proposal, residentId, revision) {
 
 async function selectResident(residentId) {
     const revision = ++residentSelectionRevision;
+    const changingResident = selectedResidentId !== residentId;
+    if (changingResident) applyResidentPalette(null);
     selectedResidentId = residentId;
     activeConversationId = null;
     activeTurnId = null;

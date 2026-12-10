@@ -657,6 +657,17 @@
                 if (turn.user_message?.conversation_id) currentConversationId = turn.user_message.conversation_id;
 
                 if (turn.assistant_message) {
+                    const live = [...liveStreams.values()].find(item =>
+                        item.residentId === targetResident.id &&
+                        item.conversationId === currentConversationId &&
+                        item.text === turn.assistant_message.content
+                    );
+                    if (live) {
+                        chatContainer.querySelector(
+                            `.live-stream-message[data-turn-id="${CSS.escape(live.turnId)}"]`
+                        )?.remove();
+                        liveStreams.delete(live.turnId);
+                    }
                     addMessage('assistant', turn.assistant_message.content, turn.assistant_message.id);
                 } else if (turn.status === 'cancelled') {
                     addMessage('system', "The resident's response was stopped.");
@@ -773,11 +784,193 @@
         // Current conversation state
         let currentConversationId = null;
 
+        // House live events are delivered over same-origin SSE through the
+        // authenticated client proxy. The server remains authoritative: every
+        // reconnect/refresh reconciles this transient bubble with durable turn
+        // checkpoints from /conversations/:id/state.
+        const liveStreams = new Map();
+        let eventSource = null;
+        let eventStreamReconnectSyncTimer = null;
+
+        function renderLiveStream(stream) {
+            if (!stream || !selectedResident || stream.residentId !== selectedResident.id ||
+                stream.conversationId !== currentConversationId) return;
+
+            let bubble = chatContainer.querySelector(
+                `.live-stream-message[data-turn-id="${CSS.escape(stream.turnId)}"]`
+            );
+            if (!bubble) {
+                bubble = document.createElement('div');
+                bubble.className = 'message assistant live-stream-message';
+                bubble.dataset.turnId = stream.turnId;
+                const role = document.createElement('div');
+                role.className = 'role';
+                role.textContent = selectedResident.name || 'Assistant';
+                const content = document.createElement('div');
+                content.className = 'content';
+                const status = document.createElement('div');
+                status.className = 'live-message-status';
+                status.style.cssText = 'font-size:11px;color:#999;margin-top:8px;';
+                bubble.append(role, content, status);
+                chatContainer.appendChild(bubble);
+            }
+            bubble.querySelector('.content').textContent = stream.text || '';
+            bubble.querySelector('.live-message-status').textContent = stream.status || 'Thinking…';
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        function restoreLiveTurn(turn, residentId) {
+            if (!turn?.id || !currentConversationId) return;
+            let stream = liveStreams.get(turn.id);
+            if (!stream) {
+                stream = {
+                    turnId: turn.id,
+                    residentId,
+                    conversationId: turn.conversation_id || currentConversationId,
+                    text: '',
+                    sequence: 0,
+                    status: 'Thinking…',
+                    terminal: false
+                };
+                liveStreams.set(turn.id, stream);
+            }
+
+            const sequence = Number(turn.stream_sequence) || 0;
+            if (sequence >= stream.sequence) {
+                stream.text = turn.stream_content || '';
+                stream.sequence = sequence;
+            }
+            const active = ['pending', 'running'].includes(turn.status);
+            if (active && !stream.terminal) {
+                stream.status = stream.text ? 'Resuming response…' : 'Thinking…';
+            } else if (!active) {
+                stream.terminal = true;
+                stream.status = ({
+                    interrupted: 'Interrupted · partial response preserved',
+                    failed: 'Failed · partial response preserved',
+                    cancelled: 'Stopped · partial response preserved'
+                })[turn.status] || 'Partial response preserved';
+            }
+            renderLiveStream(stream);
+        }
+
+        function reconcileLiveState(state, residentId) {
+            for (const turn of state?.active_turns || []) restoreLiveTurn(turn, residentId);
+            for (const turn of state?.partial_turns || []) restoreLiveTurn(turn, residentId);
+        }
+
+        function handleHouseEvent(event) {
+            let payload;
+            try { payload = JSON.parse(event.data); } catch { return; }
+            if (!selectedResident || payload.resident_id !== selectedResident.id ||
+                !payload.conversation_id) return;
+            // The first message creates its conversation server-side. Its
+            // turn.started event is the earliest point at which this browser
+            // learns that new conversation ID (the POST response may still be
+            // waiting for the entire resident turn).
+            if (!currentConversationId && payload.type === 'turn.started') {
+                currentConversationId = payload.conversation_id;
+            }
+            if (payload.conversation_id !== currentConversationId) return;
+
+            let stream = liveStreams.get(payload.turn_id);
+            if (payload.type === 'turn.started') {
+                activeTurnId = payload.turn_id;
+                updateTurnControls();
+                loadingIndicator.classList.add('show');
+                if (!stream) {
+                    stream = {
+                        turnId: payload.turn_id,
+                        residentId: payload.resident_id,
+                        conversationId: payload.conversation_id,
+                        text: '',
+                        sequence: 0,
+                        status: 'Thinking…',
+                        terminal: false
+                    };
+                    liveStreams.set(stream.turnId, stream);
+                }
+                renderLiveStream(stream);
+                return;
+            }
+            if (!stream && payload.type === 'assistant.content.delta') {
+                stream = {
+                    turnId: payload.turn_id,
+                    residentId: payload.resident_id,
+                    conversationId: payload.conversation_id,
+                    text: '',
+                    sequence: 0,
+                    status: 'Writing…',
+                    terminal: false
+                };
+                liveStreams.set(stream.turnId, stream);
+            }
+            if (!stream) return;
+
+            if (payload.sequence > stream.sequence && payload.type === 'assistant.content.delta') {
+                stream.text += payload.data?.text || '';
+                stream.sequence = payload.sequence;
+                stream.status = 'Writing…';
+            } else if (payload.type === 'tool.call.status') {
+                const status = payload.data?.status;
+                stream.status = status === 'awaiting_approval' ? 'Waiting for approval…'
+                    : status === 'executing' ? 'Using a House capability…'
+                    : status === 'succeeded' ? 'Continuing…'
+                    : 'Working…';
+            } else if (payload.type === 'turn.completed') {
+                stream.terminal = true;
+                stream.status = 'Finishing response…';
+                activeTurnId = null;
+                updateTurnControls();
+                if (!isSending) loadingIndicator.classList.remove('show');
+                window.setTimeout(() => void syncConversationState(), 150);
+            } else if (payload.type === 'turn.failed' || payload.type === 'turn.cancelled' ||
+                       payload.type === 'turn.uncertain') {
+                stream.terminal = true;
+                stream.status = 'Turn ended · partial response preserved';
+                if (activeTurnId === payload.turn_id) activeTurnId = null;
+                updateTurnControls();
+                if (!isSending) loadingIndicator.classList.remove('show');
+            }
+            renderLiveStream(stream);
+        }
+
+        async function connectHouseEvents() {
+            if (eventSource) eventSource.close();
+            eventSource = new EventSource('/api/v1/events', { withCredentials: true });
+            const eventTypes = [
+                'turn.started', 'assistant.content.delta', 'tool.call.status',
+                'turn.completed', 'turn.failed', 'turn.cancelled', 'turn.uncertain'
+            ];
+            for (const type of eventTypes) {
+                eventSource.addEventListener(type, handleHouseEvent);
+            }
+            eventSource.onopen = () => {
+                connectionStatus.textContent = 'Connected · live';
+                if (eventStreamReconnectSyncTimer) clearTimeout(eventStreamReconnectSyncTimer);
+                eventStreamReconnectSyncTimer = setTimeout(() => {
+                    void syncConversationState();
+                }, 100);
+            };
+            eventSource.onerror = () => {
+                connectionStatus.textContent = 'Reconnecting…';
+                if (eventStreamReconnectSyncTimer) clearTimeout(eventStreamReconnectSyncTimer);
+                eventStreamReconnectSyncTimer = setTimeout(() => {
+                    void syncConversationState();
+                }, 500);
+                // EventSource performs its own retry. Do not create parallel
+                // connections or replay the user's message.
+            };
+        }
+
+
+
         // Load conversation history for a resident
         async function loadConversationHistory(residentId, revision = residentSelectionRevision) {
             // Clear the old recipient immediately. Never let a message typed
             // during this load reuse the previous resident's conversation ID.
             currentConversationId = null;
+            liveStreams.clear();
             activeTurnId = null;
             updateTurnControls();
             try {
@@ -807,6 +1000,7 @@
                     } else {
                         showEmptyState('This conversation is empty. Send a message to begin.');
                     }
+                    reconcileLiveState(state, residentId);
                     if ((state.active_turns || []).length > 0) loadingIndicator.classList.add('show');
                 } else {
                     showEmptyState('No conversation yet. Send a message to start one.');
@@ -856,6 +1050,17 @@
                     currentConversationId !== latestConversation.id) return;
                 const state = stateResult.data || {};
                 (state.messages || []).forEach(message => addMessage(message.role, message.content, message.id));
+                reconcileLiveState(state, residentId);
+                const liveTurnIds = new Set([
+                    ...(state.active_turns || []).map(turn => turn.id),
+                    ...(state.partial_turns || []).map(turn => turn.id)
+                ]);
+                for (const [turnId, stream] of liveStreams) {
+                    if (stream.conversationId === currentConversationId && !liveTurnIds.has(turnId)) {
+                        chatContainer.querySelector(`.live-stream-message[data-turn-id="${CSS.escape(turnId)}"]`)?.remove();
+                        liveStreams.delete(turnId);
+                    }
+                }
                 const activeTurn = (state.active_turns || []).find(turn => turn.status === 'running') || null;
                 activeTurnId = activeTurn?.id || null;
                 updateTurnControls();
@@ -983,6 +1188,7 @@
                         residentSelect.value = selectedResident.id;
                         const revision = ++residentSelectionRevision;
                         currentConversationId = null;
+                        liveStreams.clear();
                         isLoadingResident = true;
                         sendBtn.disabled = true;
                         chatContainer.innerHTML = '';
@@ -1017,6 +1223,7 @@
                     connectionStatus.textContent = 'Authenticated';
                 }
                 await loadResidents();
+                await connectHouseEvents();
                 window.setInterval(syncConversationState, 1500);
                 document.addEventListener('visibilitychange', () => {
                     if (!document.hidden) syncConversationState();

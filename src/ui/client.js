@@ -188,6 +188,8 @@ const messageInput = document.getElementById("messageInput");
 const sendBtn = document.getElementById("sendBtn");
 const stopBtn = document.getElementById("stopBtn");
 
+let residentsRefreshInFlight = false;
+
 async function fetchResidents({ quiet = false } = {}) {
     if (residentsRefreshInFlight) return;
     residentsRefreshInFlight = true;

@@ -1,5 +1,3 @@
-import { mergeModelCatalogs } from "./model-catalog.js";
-
 /**
  * The House Client
  * Simple web UI for managing and chatting with AI residents
@@ -2134,9 +2132,11 @@ function renderPendingApprovals(pending) {
         }
     }
 
+    let addedCard = false;
     for (const request of visible) {
         let card = contextualApprovalCards.get(request.id);
         if (!card) {
+            addedCard = true;
             card = document.createElement("section");
             card.className = "message system contextual-approval-card";
             card.dataset.approvalId = request.id;
@@ -2200,10 +2200,10 @@ function renderPendingApprovals(pending) {
             actions.append(approve, deny);
             card.append(heading, description, argsLabel, args, expiry, actions, status);
             contextualApprovalCards.set(request.id, card);
+            chatContainer.appendChild(card);
         }
-        chatContainer.appendChild(card);
     }
-    if (visible.length) scrollToBottom();
+    if (addedCard) scrollToBottom();
 }
 
 async function pollToolApprovalQueue() {

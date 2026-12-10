@@ -558,9 +558,11 @@
         }
 
         // Add message to chat
-        function addMessage(role, content) {
+        function addMessage(role, content, messageId = null) {
+            if (messageId && chatContainer.querySelector(`.message[data-message-id="${CSS.escape(messageId)}"]`)) return;
             const messageDiv = document.createElement('div');
             messageDiv.className = `message ${role}`;
+            if (messageId) messageDiv.dataset.messageId = messageId;
             
             const roleDiv = document.createElement('div');
             roleDiv.className = 'role';
@@ -611,7 +613,19 @@
                 }
 
                 if (turn.assistant_message) {
-                    addMessage('assistant', turn.assistant_message.content);
+                    const live = [...liveStreams.values()].find(item =>
+                        item.residentId === selectedResident.id &&
+                        item.conversationId === currentConversationId &&
+                        item.text === turn.assistant_message.content
+                    );
+                    if (live) {
+                        const bubble = chatContainer.querySelector(
+                            `.live-stream-message[data-turn-id="${CSS.escape(live.turnId)}"]`
+                        );
+                        bubble?.remove();
+                        liveStreams.delete(live.turnId);
+                    }
+                    addMessage('assistant', turn.assistant_message.content, turn.assistant_message.id);
                 } else if (turn.status === 'failed') {
                     addMessage('system', `Your message is saved, but the resident could not complete the turn: ${turn.error || 'Unknown runtime error'}`);
                 } else if (turn.status === 'stored') {
@@ -626,7 +640,204 @@
                 isSending = false;
                 sendBtn.disabled = false;
                 loadingIndicator.classList.remove('show');
+                if (currentConversationId) await syncConversationState();
             }
+        }
+
+
+        // House live events are delivered over same-origin SSE through the
+        // authenticated client proxy. The server remains authoritative: every
+        // reconnect/refresh reconciles this transient bubble with durable turn
+        // checkpoints from /conversations/:id/state.
+        const liveStreams = new Map();
+        let eventSource = null;
+        let eventStreamReconnectSyncTimer = null;
+
+        function renderLiveStream(stream) {
+            if (!stream || !selectedResident || stream.residentId !== selectedResident.id ||
+                stream.conversationId !== currentConversationId) return;
+
+            let bubble = chatContainer.querySelector(
+                `.live-stream-message[data-turn-id="${CSS.escape(stream.turnId)}"]`
+            );
+            if (!bubble) {
+                bubble = document.createElement('div');
+                bubble.className = 'message assistant live-stream-message';
+                bubble.dataset.turnId = stream.turnId;
+                const role = document.createElement('div');
+                role.className = 'role';
+                role.textContent = selectedResident.name || 'Assistant';
+                const content = document.createElement('div');
+                content.className = 'content';
+                const status = document.createElement('div');
+                status.className = 'live-message-status';
+                status.style.cssText = 'font-size:11px;color:#999;margin-top:8px;';
+                bubble.append(role, content, status);
+                chatContainer.appendChild(bubble);
+            }
+            bubble.querySelector('.content').textContent = stream.text || '';
+            bubble.querySelector('.live-message-status').textContent = stream.status || 'Thinking…';
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        function restoreLiveTurn(turn, residentId) {
+            if (!turn?.id || !currentConversationId) return;
+            let stream = liveStreams.get(turn.id);
+            if (!stream) {
+                stream = {
+                    turnId: turn.id,
+                    residentId,
+                    conversationId: turn.conversation_id || currentConversationId,
+                    text: '',
+                    sequence: 0,
+                    status: 'Thinking…',
+                    terminal: false
+                };
+                liveStreams.set(turn.id, stream);
+            }
+
+            const sequence = Number(turn.stream_sequence) || 0;
+            if (sequence >= stream.sequence) {
+                stream.text = turn.stream_content || '';
+                stream.sequence = sequence;
+            }
+            const active = ['pending', 'running'].includes(turn.status);
+            if (active && !stream.terminal) {
+                stream.status = stream.text ? 'Resuming response…' : 'Thinking…';
+            } else if (!active) {
+                stream.terminal = true;
+                stream.status = ({
+                    interrupted: 'Interrupted · partial response preserved',
+                    failed: 'Failed · partial response preserved',
+                    cancelled: 'Stopped · partial response preserved'
+                })[turn.status] || 'Partial response preserved';
+            }
+            renderLiveStream(stream);
+        }
+
+        function reconcileLiveState(state, residentId) {
+            for (const turn of state?.active_turns || []) restoreLiveTurn(turn, residentId);
+            for (const turn of state?.partial_turns || []) restoreLiveTurn(turn, residentId);
+        }
+
+        async function syncConversationState() {
+            if (!selectedResident || !currentConversationId) return;
+            try {
+                const response = await apiFetch(
+                    `${API_BASE}/conversations/${encodeURIComponent(currentConversationId)}/state?limit=100`
+                );
+                if (!response.ok) throw new Error(`Conversation sync failed (${response.status})`);
+                const result = await response.json();
+                if (!result.success) throw new Error(result.error || 'Conversation sync failed');
+                const state = result.data || {};
+                const existing = new Set(
+                    [...chatContainer.querySelectorAll('.message[data-message-id]')]
+                        .map(node => node.dataset.messageId)
+                );
+                const liveBubbles = [...chatContainer.querySelectorAll('.live-stream-message')];
+                chatContainer.innerHTML = '';
+                for (const message of state.messages || []) {
+                    if (existing.has(message.id)) existing.delete(message.id);
+                    addMessage(message.role, message.content, message.id);
+                }
+                reconcileLiveState(state, selectedResident.id);
+                // Remove stale transient bubbles only after canonical messages
+                // and durable active/partial checkpoints have been restored.
+                for (const bubble of liveBubbles) {
+                    const turnId = bubble.dataset.turnId;
+                    if (!liveStreams.has(turnId)) bubble.remove();
+                }
+            } catch (error) {
+                console.warn('Could not reconcile House live state:', error);
+            }
+        }
+
+        function handleHouseEvent(event) {
+            let payload;
+            try { payload = JSON.parse(event.data); } catch { return; }
+            if (!selectedResident || payload.resident_id !== selectedResident.id ||
+                !payload.conversation_id || payload.conversation_id !== currentConversationId) return;
+
+            let stream = liveStreams.get(payload.turn_id);
+            if (payload.type === 'turn.started') {
+                if (!stream) {
+                    stream = {
+                        turnId: payload.turn_id,
+                        residentId: payload.resident_id,
+                        conversationId: payload.conversation_id,
+                        text: '',
+                        sequence: 0,
+                        status: 'Thinking…',
+                        terminal: false
+                    };
+                    liveStreams.set(stream.turnId, stream);
+                }
+                renderLiveStream(stream);
+                return;
+            }
+            if (!stream && payload.type === 'assistant.content.delta') {
+                stream = {
+                    turnId: payload.turn_id,
+                    residentId: payload.resident_id,
+                    conversationId: payload.conversation_id,
+                    text: '',
+                    sequence: 0,
+                    status: 'Writing…',
+                    terminal: false
+                };
+                liveStreams.set(stream.turnId, stream);
+            }
+            if (!stream) return;
+
+            if (payload.sequence > stream.sequence && payload.type === 'assistant.content.delta') {
+                stream.text += payload.data?.text || '';
+                stream.sequence = payload.sequence;
+                stream.status = 'Writing…';
+            } else if (payload.type === 'tool.call.status') {
+                const status = payload.data?.status;
+                stream.status = status === 'awaiting_approval' ? 'Waiting for approval…'
+                    : status === 'executing' ? 'Using a House capability…'
+                    : status === 'succeeded' ? 'Continuing…'
+                    : 'Working…';
+            } else if (payload.type === 'turn.completed') {
+                stream.terminal = true;
+                stream.status = 'Finishing response…';
+                // The POST response and canonical state endpoint reconcile this
+                // bubble into the persisted assistant message.
+            } else if (payload.type === 'turn.failed' || payload.type === 'turn.cancelled' ||
+                       payload.type === 'turn.uncertain') {
+                stream.terminal = true;
+                stream.status = 'Turn ended · partial response preserved';
+            }
+            renderLiveStream(stream);
+        }
+
+        async function connectHouseEvents() {
+            if (eventSource) eventSource.close();
+            eventSource = new EventSource('/api/v1/events', { withCredentials: true });
+            const eventTypes = [
+                'turn.started', 'assistant.content.delta', 'tool.call.status',
+                'turn.completed', 'turn.failed', 'turn.cancelled', 'turn.uncertain'
+            ];
+            for (const type of eventTypes) {
+                eventSource.addEventListener(type, handleHouseEvent);
+            }
+            eventSource.onopen = () => {
+                connectionStatus.textContent = 'Connected · live';
+                if (eventStreamReconnectSyncTimer) clearTimeout(eventStreamReconnectSyncTimer);
+                eventStreamReconnectSyncTimer = setTimeout(() => {
+                    void syncConversationState();
+                }, 100);
+            };
+            eventSource.onerror = () => {
+                connectionStatus.textContent = 'Reconnecting…';
+                if (eventStreamReconnectSyncTimer) clearTimeout(eventStreamReconnectSyncTimer);
+                eventStreamReconnectSyncTimer = setTimeout(() => {
+                    void syncConversationState();
+                }, 500);
+                // EventSource performs its own retry. Do not create parallel
+                // connections or replay the user's message.
+            };
         }
 
         // Current conversation state
@@ -647,19 +858,9 @@
                     const mostRecent = conversations[0];
                     currentConversationId = mostRecent.id;
                     
-                    // Load messages for this conversation
-                    const messagesResponse = await apiFetch(
-                        `${API_BASE}/conversations/${currentConversationId}/messages?limit=50&offset=0`
-                    );
-                    if (!messagesResponse.ok) throw new Error('Failed to load messages');
-                    
-                    const messagesData = await messagesResponse.json();
-                    const messages = messagesData.data || [];
-                    
-                    // Display messages in reverse chronological order (oldest first)
-                    messages.forEach(msg => {
-                        addMessage(msg.role, msg.content);
-                    });
+                    // Restore canonical messages and any in-progress/partial
+                    // assistant output from House's durable turn checkpoints.
+                    await syncConversationState();
                 } else {
                     // No existing conversation, create a new one
                     currentConversationId = null;
@@ -677,6 +878,7 @@
                 sendBtn.disabled = false;
                 // Clear chat and load history
                 chatContainer.innerHTML = '';
+                liveStreams.clear();
                 await loadConversationHistory(selectedResident.id);
                 addMessage('system', `Loaded conversation with ${selectedResident.name || 'Resident'}`);
             }
@@ -761,6 +963,8 @@
                     
                     // Reload residents list
                     await loadResidents();
+                await connectHouseEvents();
+                if (selectedResident) await loadConversationHistory(selectedResident.id);
                     
                     // Auto-select the new resident (use fresh residents list)
                     selectedResident = residents.find(r => r.id === newResident.id);

@@ -730,23 +730,24 @@
                 const result = await response.json();
                 if (!result.success) throw new Error(result.error || 'Conversation sync failed');
                 const state = result.data || {};
-                const existing = new Set(
-                    [...chatContainer.querySelectorAll('.message[data-message-id]')]
-                        .map(node => node.dataset.messageId)
-                );
-                const liveBubbles = [...chatContainer.querySelectorAll('.live-stream-message')];
+                const liveTurnIds = new Set([
+                    ...(state.active_turns || []).map(turn => turn.id),
+                    ...(state.partial_turns || []).map(turn => turn.id)
+                ]);
+                // Rebuild the visible transcript from canonical messages first.
+                // A turn no longer present in active/partial state has completed
+                // or has no recoverable partial output; its canonical message
+                // (if any) is now the only visible representation.
                 chatContainer.innerHTML = '';
                 for (const message of state.messages || []) {
-                    if (existing.has(message.id)) existing.delete(message.id);
                     addMessage(message.role, message.content, message.id);
                 }
-                reconcileLiveState(state, selectedResident.id);
-                // Remove stale transient bubbles only after canonical messages
-                // and durable active/partial checkpoints have been restored.
-                for (const bubble of liveBubbles) {
-                    const turnId = bubble.dataset.turnId;
-                    if (!liveStreams.has(turnId)) bubble.remove();
+                for (const [turnId, stream] of liveStreams) {
+                    if (stream.conversationId === currentConversationId && !liveTurnIds.has(turnId)) {
+                        liveStreams.delete(turnId);
+                    }
                 }
+                reconcileLiveState(state, selectedResident.id);
             } catch (error) {
                 console.warn('Could not reconcile House live state:', error);
             }
@@ -756,7 +757,15 @@
             let payload;
             try { payload = JSON.parse(event.data); } catch { return; }
             if (!selectedResident || payload.resident_id !== selectedResident.id ||
-                !payload.conversation_id || payload.conversation_id !== currentConversationId) return;
+                !payload.conversation_id) return;
+            // The first message creates its conversation server-side. Its
+            // turn.started event is the earliest point at which this browser
+            // learns that new conversation ID (the POST response may still be
+            // waiting for the entire resident turn).
+            if (!currentConversationId && payload.type === 'turn.started') {
+                currentConversationId = payload.conversation_id;
+            }
+            if (payload.conversation_id !== currentConversationId) return;
 
             let stream = liveStreams.get(payload.turn_id);
             if (payload.type === 'turn.started') {

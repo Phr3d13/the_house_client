@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { watch } from 'node:fs';
 import { createHash } from 'node:crypto';
 import https from 'node:https';
 import fs from 'node:fs/promises';
@@ -16,6 +17,51 @@ if (!['http:', 'https:'].includes(API_TARGET.protocol) || API_TARGET.pathname !=
 }
 
 const apiTransport = API_TARGET.protocol === 'https:' ? https : http;
+
+const clientUpdateStreams = new Set();
+let lastClientVersion = null;
+let updateWatchDebounce = null;
+
+function broadcastClientUpdate(version) {
+  const frame = `event: client.update_available\\ndata: ${JSON.stringify({ version })}\\n\\n`;
+  for (const response of clientUpdateStreams) {
+    if (response.destroyed || response.writableEnded) {
+      clientUpdateStreams.delete(response);
+      continue;
+    }
+    if (!response.write(frame)) {
+      // A slow browser will reconnect and receive the current version check.
+      response.end();
+      clientUpdateStreams.delete(response);
+    }
+  }
+}
+
+function startClientAssetWatch() {
+  const directories = [__dirname, path.join(__dirname, 'src/ui')];
+  const watchers = directories.map(directory => watch(directory, { persistent: false }, () => {
+    clearTimeout(updateWatchDebounce);
+    updateWatchDebounce = setTimeout(async () => {
+      try {
+        const version = await getClientVersion();
+        if (lastClientVersion && version !== lastClientVersion) broadcastClientUpdate(version);
+        lastClientVersion = version;
+      } catch (error) {
+        console.warn('[House Client updates] Could not refresh asset fingerprint:', error.message);
+      }
+    }, 180);
+    updateWatchDebounce.unref?.();
+  }));
+  void getClientVersion().then(version => { lastClientVersion = version; }).catch(error => {
+    console.warn('[House Client updates] Initial asset fingerprint unavailable:', error.message);
+  });
+  return () => {
+    clearTimeout(updateWatchDebounce);
+    for (const watcher of watchers) watcher.close();
+    for (const response of clientUpdateStreams) response.end();
+    clientUpdateStreams.clear();
+  };
+}
 
 async function getClientVersion() {
   const files = [
@@ -138,6 +184,22 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === 'GET' && pathname === '/client-events') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'Connection': 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.flushHeaders?.();
+    res.write(': house-client-update-stream\\nretry: 1500\\n\\n');
+    clientUpdateStreams.add(res);
+    const cleanup = () => clientUpdateStreams.delete(res);
+    res.once('close', cleanup);
+    res.once('error', cleanup);
+    return;
+  }
+
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' });
     res.end('Method not allowed');
@@ -174,6 +236,9 @@ const server = http.createServer(async (req, res) => {
     res.end(error.code === 'ENOENT' ? 'Not found' : 'Could not read client file');
   }
 });
+
+const stopClientAssetWatch = startClientAssetWatch();
+server.on('close', stopClientAssetWatch);
 
 server.listen(PORT, HOST, () => {
   console.log(`The House Client running at http://localhost:${PORT}`);

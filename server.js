@@ -53,7 +53,6 @@ function proxyApiRequest(req, res) {
   if (req.headers.origin) headers.origin = API_TARGET.origin;
   else delete headers.origin;
 
-  let upstreamResponse;
   const closeUpstream = () => {
     if (upstream && !upstream.destroyed) upstream.destroy();
   };
@@ -68,7 +67,6 @@ function proxyApiRequest(req, res) {
     const responseHeaders = { ...upstreamResponse.headers };
     delete responseHeaders.connection;
     res.writeHead(upstreamResponse.statusCode || 502, responseHeaders);
-    upstreamResponse.on('close', () => res.off('close', closeUpstream));
     upstreamResponse.pipe(res);
   });
 

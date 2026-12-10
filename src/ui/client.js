@@ -376,7 +376,6 @@ async function selectResident(residentId) {
                 liveResidentActivity.get(residentId) || "thinking"
             );
             await syncRuntimeRecovery(residentId);
-        await loadResidentVisualIdentity(residentId, revision);
         }
     } finally {
         endResidentLoad(residentId);
@@ -530,6 +529,7 @@ async function syncConversationState() {
             activeConversationId !== latestConversation.id) return;
         const state = stateResult.data || {};
         renderConversationMessages(state.messages || [], state.tool_calls || []);
+        await loadResidentVisualIdentity(residentId, revision);
         const activeTurn = (state.active_turns || []).find(turn => ["pending", "running"].includes(turn.status)) || null;
         if (activeTurn?.error) showUncertainTurnNotice(activeTurn);
         reconcileResidentRuntimeStatus(residentId, activeTurn);

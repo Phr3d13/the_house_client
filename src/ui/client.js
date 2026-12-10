@@ -1,6 +1,6 @@
 /**
  * The House Client
- * Simple web UI for managing and chatting with AI residents
+ * Chat and work interface for existing House residents
  */
 
 const API_BASE_URL = `${window.location.origin}/api/v1`;

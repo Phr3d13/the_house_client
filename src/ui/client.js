@@ -597,26 +597,25 @@ function renderResidentList() {
     residentList.innerHTML = "";
 
     if (residents.length === 0) {
-        residentList.innerHTML = '<div style="padding: 16px; color: #888;">No residents yet. Click "+ Add Resident" to create one.</div>';
+        residentList.innerHTML = '<div style="padding: 16px; color: #888; line-height:1.5">No residents are available yet. Create and configure residents in the House admin panel.</div>';
         return;
     }
 
     residents.forEach(resident => {
         const residentItem = document.createElement("div");
         residentItem.className = "resident-item";
-        if (resident.id === selectedResidentId) {
-            residentItem.classList.add("active");
-        }
+        if (resident.id === selectedResidentId) residentItem.classList.add("active");
         const lifecycleLabel = resident.status === "active"
             ? "Active"
             : (resident.status === "deactivated" ? "Deactivated" : (resident.status || "Unknown"));
-        const autonomyEnabled = resident.autonomy?.enabled === true;
-        const nextWake = resident.autonomy?.next_wake_at ? new Date(resident.autonomy.next_wake_at).toLocaleString() : null;
-        residentItem.innerHTML = `
-            <div class="resident-name">${escapeHtml(resident.name)}</div>
-            <div class="resident-status" title="House participation state, not online presence, live activity, autonomy, or runtime health">Lifecycle: ${escapeHtml(lifecycleLabel)}</div>
-            <div class="resident-autonomy ${autonomyEnabled ? "enabled" : "disabled"}" title="${autonomyEnabled ? "Scheduled autonomy enabled" + (nextWake ? " · Next cycle: " + escapeHtml(nextWake) : "") : "Scheduled autonomy disabled"}">Autonomy: ${autonomyEnabled ? "Enabled" : "Disabled"}</div>
-        `;
+        const name = document.createElement("div");
+        name.className = "resident-name";
+        name.textContent = resident.name || "Unnamed resident";
+        const status = document.createElement("div");
+        status.className = "resident-status";
+        status.textContent = lifecycleLabel;
+        status.title = "House participation state, not online presence or live activity";
+        residentItem.append(name, status);
         residentItem.addEventListener("click", () => selectResident(resident.id));
         residentList.appendChild(residentItem);
     });
@@ -2073,34 +2072,13 @@ function closeMemoryPalace() { memoryPalaceModal.classList.add("hidden"); }
  */
 async function init() {
     await fetchResidents();
-    houseSettingsBtn.addEventListener('click', () => openSettings().catch(e => alert(e.message)));
-    toolProposalsBtn.addEventListener("click", openToolProposals);
-    document.getElementById("closeToolProposalsBtn").addEventListener("click", () => toolProposalsModal.classList.add("hidden"));
-    toolProposalsModal.addEventListener("click", (event) => {
-        if (event.target === toolProposalsModal) toolProposalsModal.classList.add("hidden");
-    });
-    editResidentBtn.addEventListener('click', () => openResidentEditor().catch(e => alert(e.message)));
-    memoryPalaceBtn.addEventListener("click", openMemoryPalace);
-    closeMemoryPalaceBtn.addEventListener("click", closeMemoryPalace);
-    memoryPalaceModal.addEventListener("click", event => { if (event.target === memoryPalaceModal) closeMemoryPalace(); });
-    memoryPalaceSearchBtn.addEventListener("click", () => void loadMemoryPalace());
-    memoryPalaceClearBtn.addEventListener("click", () => { memoryPalaceSearch.value = ""; void loadMemoryPalace(); });
-    memoryPalaceSearch.addEventListener("keydown", event => { if (event.key === "Enter") void loadMemoryPalace(); });
-    document.getElementById('closeSettingsBtn').addEventListener('click', () => settingsModal.classList.add('hidden'));
-    document.getElementById('cancelSettingsBtn').addEventListener('click', () => settingsModal.classList.add('hidden'));
-    document.getElementById('saveSettingsBtn').addEventListener('click', () => saveSettings().catch(e => alert(e.message)));
-    document.getElementById('closeEditResidentBtn').addEventListener('click', () => editModal.classList.add('hidden'));
-    document.getElementById('cancelEditResidentBtn').addEventListener('click', () => editModal.classList.add('hidden'));
-    document.getElementById('saveEditResidentBtn').addEventListener('click', () => saveResidentConfiguration().catch(e => alert(e.message)));
 
-    // Live House events drive activity transitions; slower canonical-state
-    // reconciliation remains as a recovery safety net.
+    // House owns resident administration. This client only selects residents
+    // that already exist and provides their conversation/work surface.
     connectHouseEventStream();
     window.setInterval(syncConversationState, 15_000);
     void checkClientVersion();
     window.setInterval(() => { void checkClientVersion(); maybeReloadForClientUpdate(); }, 30_000);
-    // Lifecycle state is separate from conversation activity and is not yet
-    // published as a resident-specific event, so refresh the sidebar quietly.
     window.setInterval(() => {
         if (!document.hidden) void fetchResidents({ quiet: true });
     }, 30_000);
@@ -2109,40 +2087,23 @@ async function init() {
             syncConversationState();
             void checkClientVersion();
             maybeReloadForClientUpdate();
+            void pollToolApprovalQueue();
         }
     });
 
-    // Load conversation history for the first resident if available
-    if (residents.length > 0) {
-        await selectResident(residents[0].id);
-    }
+    if (residents.length > 0) await selectResident(residents[0].id);
 
-    // Auto-resize textarea
     messageInput.addEventListener("input", function() {
         this.style.height = "auto";
         this.style.height = Math.min(this.scrollHeight, 200) + "px";
         updateSendButton();
     });
-
-    // Event listeners
     sendBtn.addEventListener("click", sendMessage);
     stopBtn?.addEventListener("click", cancelActiveTurn);
-    messageInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
+    messageInput.addEventListener("keydown", event => {
+        if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
             sendMessage();
-        }
-    });
-
-    addResidentBtn.addEventListener("click", openAddResidentModal);
-    closeModalBtn.addEventListener("click", closeModal);
-    cancelAddBtn.addEventListener("click", closeModal);
-    saveResidentBtn.addEventListener("click", createResident);
-
-    // Close modal on outside click
-    addResidentModal.addEventListener("click", (e) => {
-        if (e.target === addResidentModal) {
-            closeModal();
         }
     });
 }
@@ -2155,134 +2116,108 @@ if (document.readyState === "loading") {
 }
 
 
-// Per-invocation diagnostic tool approvals. This is owner-only UI; the server
-// independently authenticates every read and decision endpoint.
-const toolApprovalsBtn = document.getElementById("toolApprovalsBtn");
-const toolApprovalsModal = document.getElementById("toolApprovalsModal");
-const closeToolApprovalsBtn = document.getElementById("closeToolApprovalsBtn");
-const toolApprovalsList = document.getElementById("toolApprovalsList");
-const toolApprovalsStatus = document.getElementById("toolApprovalsStatus");
+// Contextual, one-shot approval prompts belong in the work conversation,
+// not in a second administration panel. House still authenticates and decides.
+const contextualApprovalCards = new Map();
 let toolApprovalRefreshTimer = null;
+let toolApprovalPollInFlight = false;
 
-async function loadToolApprovals() {
-    if (!toolApprovalsList) return;
-    try {
-        const response = await apiFetch(`${API_BASE_URL}/tool-approvals`, { cache: "no-store" });
-        const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.error || "Could not load pending tool requests");
-        toolApprovalsList.replaceChildren();
-        const pending = Array.isArray(result.data) ? result.data : [];
-        if (!pending.length) {
-            toolApprovalsList.textContent = "There are no pending resident tool requests.";
-            toolApprovalsStatus.textContent = "";
-            return;
+function renderPendingApprovals(pending) {
+    const visible = (Array.isArray(pending) ? pending : [])
+        .filter(request => request.resident_id === selectedResidentId);
+    const visibleIds = new Set(visible.map(request => request.id));
+
+    for (const [id, card] of contextualApprovalCards) {
+        if (!visibleIds.has(id)) {
+            card.remove();
+            contextualApprovalCards.delete(id);
         }
-        for (const request of pending) {
-            const card = document.createElement("section");
-            card.className = "capability-row";
-            card.style.display = "block";
-            card.style.padding = "14px";
+    }
+
+    for (const request of visible) {
+        let card = contextualApprovalCards.get(request.id);
+        if (!card) {
+            card = document.createElement("section");
+            card.className = "message system contextual-approval-card";
+            card.dataset.approvalId = request.id;
+            card.setAttribute("role", "group");
+            card.setAttribute("aria-label", "Resident tool approval request");
+
             const heading = document.createElement("strong");
-            heading.textContent = `${request.resident_name} requests ${request.tool_name}`;
+            heading.textContent = `${request.resident_name || "Resident"} is asking to use ${request.tool_name || "a House capability"}`;
             const description = document.createElement("p");
-            description.style.cssText = "color:#bbb;margin:8px 0;line-height:1.45";
-            description.textContent = request.description;
-            const argsLabel = document.createElement("div");
-            argsLabel.style.cssText = "font-size:.8rem;color:#999;margin:8px 0 4px";
+            description.textContent = request.description || "This invocation requires your one-time approval.";
+            const argsLabel = document.createElement("small");
             argsLabel.textContent = "Exact arguments for this invocation";
             const args = document.createElement("pre");
-            args.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;background:#171717;padding:10px;border-radius:5px;font-size:.8rem;max-height:180px;overflow:auto";
-            args.textContent = JSON.stringify(request.arguments, null, 2);
+            args.textContent = JSON.stringify(request.arguments ?? {}, null, 2);
             const expiry = document.createElement("small");
-            expiry.style.color = "#999";
-            expiry.textContent = `Expires ${new Date(request.expires_at).toLocaleTimeString()}`;
+            expiry.textContent = `Expires ${request.expires_at ? new Date(request.expires_at).toLocaleTimeString() : "soon"}`;
             const actions = document.createElement("div");
-            actions.style.cssText = "display:flex;gap:8px;margin-top:12px";
+            actions.className = "contextual-approval-actions";
             const approve = document.createElement("button");
             approve.className = "btn btn-primary";
             approve.textContent = "Approve once";
             const deny = document.createElement("button");
             deny.className = "btn btn-secondary";
             deny.textContent = "Deny";
-            const decide = async (decision) => {
+            const status = document.createElement("p");
+            status.className = "approval-decision-status";
+            status.setAttribute("role", "status");
+            status.setAttribute("aria-live", "polite");
+
+            const decide = async decision => {
                 approve.disabled = true;
                 deny.disabled = true;
-                let reason = "";
-                if (decision === "deny") reason = window.prompt("Optional reason to send to the resident:", "") || "";
+                status.textContent = "Sending your decision…";
+                const reason = decision === "deny"
+                    ? (window.prompt("Optional reason to send to the resident:", "") || "")
+                    : "";
                 try {
-                    const resultResponse = await apiFetch(`${API_BASE_URL}/tool-approvals/${encodeURIComponent(request.id)}/decision`, {
+                    const response = await apiFetch(`${API_BASE_URL}/tool-approvals/${encodeURIComponent(request.id)}/decision`, {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ decision, reason })
                     });
-                    const outcome = await resultResponse.json();
-                    if (!resultResponse.ok || !outcome.success) throw new Error(outcome.error || "Decision was not accepted");
-                    toolApprovalsStatus.textContent = `Request ${decision === "approve" ? "approved once" : "denied"}.`;
-                    await loadToolApprovals();
+                    const result = await response.json();
+                    if (!response.ok || !result.success) throw new Error(result.error || "Decision was not accepted");
+                    status.textContent = decision === "approve"
+                        ? "Approved once. The resident can continue this invocation."
+                        : "Denied. This invocation will not execute.";
+                    window.setTimeout(() => {
+                        card.remove();
+                        contextualApprovalCards.delete(request.id);
+                    }, 1800);
+                    await pollToolApprovalQueue();
                 } catch (error) {
-                    toolApprovalsStatus.textContent = error.message;
+                    status.textContent = `Decision failed: ${error.message}`;
                     approve.disabled = false;
                     deny.disabled = false;
                 }
             };
-            approve.addEventListener("click", () => decide("approve"));
-            deny.addEventListener("click", () => decide("deny"));
+            approve.addEventListener("click", () => void decide("approve"));
+            deny.addEventListener("click", () => void decide("deny"));
             actions.append(approve, deny);
-            card.append(heading, description, argsLabel, args, expiry, actions);
-            toolApprovalsList.appendChild(card);
+            card.append(heading, description, argsLabel, args, expiry, actions, status);
+            contextualApprovalCards.set(request.id, card);
         }
-        toolApprovalsStatus.textContent = `${pending.length} request(s) awaiting a decision. Requests expire automatically.`;
-    } catch (error) {
-        toolApprovalsList.textContent = error.message;
-        toolApprovalsStatus.textContent = "Approval queue unavailable. Pending calls will fail closed on timeout.";
+        chatContainer.appendChild(card);
     }
+    if (visible.length) scrollToBottom();
 }
-
-toolApprovalsBtn?.addEventListener("click", async () => {
-    toolApprovalsModal.classList.remove("hidden");
-    await loadToolApprovals();
-    startToolApprovalWatch();
-});
-function closeToolApprovals() {
-    toolApprovalsModal?.classList.add("hidden");
-}
-closeToolApprovalsBtn?.addEventListener("click", closeToolApprovals);
-toolApprovalsModal?.addEventListener("click", event => {
-    if (event.target === toolApprovalsModal) closeToolApprovals();
-});
-
-
-// Keep pending approvals visible while this browser has an owner session.
-// Route polling through apiFetch so an expired eight-hour session invokes the
-// same in-page owner login flow as every other protected UI operation.
-let toolApprovalPollInFlight = false;
 
 async function pollToolApprovalQueue() {
-    if (toolApprovalPollInFlight) return;
+    if (toolApprovalPollInFlight || document.hidden) return;
     toolApprovalPollInFlight = true;
     try {
         const response = await apiFetch(`${API_BASE_URL}/tool-approvals`, { cache: "no-store" });
-        if (!response.ok) {
-            if (!toolApprovalsModal?.classList.contains("hidden") && toolApprovalsStatus) {
-                toolApprovalsStatus.textContent = `Could not check pending approvals (HTTP ${response.status}).`;
-            }
-            return;
-        }
+        if (!response.ok) throw new Error(`Could not check pending approvals (HTTP ${response.status})`);
         const result = await response.json();
         if (!result.success) throw new Error(result.error || "Could not check pending approvals");
-        const pending = Array.isArray(result.data) ? result.data : [];
-        if (toolApprovalsBtn) toolApprovalsBtn.textContent = pending.length
-            ? `Tool Approvals (${pending.length})` : "Tool Approvals";
-        if (pending.length && toolApprovalsModal?.classList.contains("hidden")) {
-            toolApprovalsModal.classList.remove("hidden");
-        }
-        if (!toolApprovalsModal?.classList.contains("hidden")) await loadToolApprovals();
+        renderPendingApprovals(Array.isArray(result.data) ? result.data : []);
     } catch (error) {
-        // Transient browser/network failures never change the server-side
-        // fail-closed decision. Keep polling; surface the issue if the panel is open.
-        if (!toolApprovalsModal?.classList.contains("hidden") && toolApprovalsStatus) {
-            toolApprovalsStatus.textContent = `Approval check temporarily unavailable: ${error.message}`;
-        }
+        // Fail closed on the server. A transient client error never approves a call.
+        console.debug("Contextual tool approval refresh unavailable:", error.message);
     } finally {
         toolApprovalPollInFlight = false;
     }
@@ -2291,7 +2226,7 @@ async function pollToolApprovalQueue() {
 function startToolApprovalWatch() {
     if (toolApprovalRefreshTimer) return;
     void pollToolApprovalQueue();
-    toolApprovalRefreshTimer = setInterval(pollToolApprovalQueue, 2000);
+    toolApprovalRefreshTimer = window.setInterval(() => void pollToolApprovalQueue(), 2000);
 }
 
 fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" })

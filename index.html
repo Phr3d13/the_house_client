@@ -231,20 +231,20 @@
         .message-content blockquote {
             margin: 10px 0;
             padding: 4px 12px;
-            border-left: 3px solid #6685a5;
-            color: #c3cbd4;
+            border-left: 3px solid var(--house-accent);
+            color: var(--house-muted);
         }
         .message-content hr {
             border: 0;
-            border-top: 1px solid #555;
+            border-top: 1px solid var(--house-border);
             margin: 14px 0;
         }
         .message-content a { color: var(--house-link); text-decoration: underline; }
         .message-content code {
             padding: 2px 5px;
             border-radius: 4px;
-            background: #20252b;
-            color: #e8c98b;
+            background: var(--house-surface);
+            color: var(--house-accent);
             font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
             font-size: .9em;
         }
@@ -252,20 +252,20 @@
             margin: 10px 0 12px;
             padding: 12px;
             overflow-x: auto;
-            border: 1px solid #444;
+            border: 1px solid var(--house-border);
             border-radius: 6px;
-            background: #171a1e;
+            background: var(--house-surface);
             white-space: pre;
         }
         .message-content pre code {
             padding: 0;
             background: transparent;
-            color: #d7e0e8;
+            color: var(--house-text);
             font-size: .88rem;
         }
 
         .live-stream-message {
-            border: 1px solid #4b6077;
+            border: 1px solid var(--house-primary);
             display: flex;
             flex-direction: column;
         }
@@ -273,7 +273,7 @@
         .live-message-status {
             order: 2;
             margin-top: 6px;
-            color: #aeb8c4;
+            color: var(--house-muted);
             font-size: .75rem;
             letter-spacing: .02em;
         }
@@ -289,7 +289,7 @@
             display: flex;
             align-items: center;
             gap: 10px;
-            color: #aeb8c4;
+            color: var(--house-muted);
             font-size: 0.9rem;
         }
 
@@ -321,7 +321,7 @@
 
         .input-area {
             padding: 20px;
-            border-top: 1px solid #333;
+            border-top: 1px solid var(--house-border);
             background: var(--house-surface);
         }
 
@@ -335,7 +335,7 @@
             width: 100%;
             padding: 14px 48px 14px 16px;
             border-radius: 8px;
-            border: 1px solid #444;
+            border: 1px solid var(--house-border);
             background: var(--house-user-message);
             color: var(--house-text);
             font-size: 1rem;
@@ -347,14 +347,14 @@
 
         .message-input:focus {
             outline: none;
-            border-color: #4a90d9;
+            border-color: var(--house-primary);
         }
 
         .send-btn {
             position: absolute;
             right: 8px;
             bottom: 8px;
-            background: #4a90d9;
+            background: var(--house-primary);
             border: none;
             border-radius: 4px;
             width: 32px;
@@ -363,12 +363,12 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            color: white;
-            transition: background 0.2s;
+            color: var(--house-bg);
+            transition: filter 0.2s;
         }
 
         .send-btn:hover {
-            background: #3a70b9;
+            filter: brightness(1.12);
         }
 
         .send-btn:disabled {
@@ -493,7 +493,7 @@
             width: 100%;
             padding: 10px 12px;
             border-radius: 6px;
-            border: 1px solid #444;
+            border: 1px solid var(--house-border);
             background: var(--house-user-message);
             color: var(--house-text);
             font-size: 1rem;
@@ -501,7 +501,7 @@
 
         .form-input:focus {
             outline: none;
-            border-color: #4a90d9;
+            border-color: var(--house-primary);
         }
 
         .form-input.textarea {
@@ -525,13 +525,13 @@
         }
 
         .btn-primary {
-            background: #4a90d9;
+            background: var(--house-primary);
             color: white;
             border: none;
         }
 
         .btn-primary:hover {
-            background: #3a70b9;
+            filter: brightness(1.12);
         }
 
         .btn-secondary {

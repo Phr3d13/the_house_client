@@ -161,6 +161,26 @@ function maybeReloadForClientUpdate() {
     }, 1500);
 }
 
+function connectClientUpdateStream() {
+    if (typeof EventSource !== "function") return;
+    const source = new EventSource("/client-events");
+    source.addEventListener("client.update_available", event => {
+        let payload;
+        try { payload = JSON.parse(event.data); } catch { return; }
+        if (typeof payload?.version !== "string" ||
+            (HOUSE_CLIENT_VERSION && payload.version === HOUSE_CLIENT_VERSION)) return;
+        clientUpdatePending = true;
+        showClientUpdateNotice();
+        maybeReloadForClientUpdate();
+    });
+    source.onopen = () => {
+        // Version comparison is a recovery path for updates that happened
+        // while this browser was disconnected from the push stream.
+        void checkClientVersion();
+    };
+    window.addEventListener("beforeunload", () => source.close(), { once: true });
+}
+
 async function checkClientVersion() {
     try {
         const response = await fetch("/client-version", {
@@ -1685,21 +1705,19 @@ async function init() {
     // that already exist and provides their conversation/work surface.
     connectHouseEventStream();
     window.setInterval(syncConversationState, 15_000);
+    connectClientUpdateStream();
     void checkClientVersion();
-    window.setInterval(() => { void checkClientVersion(); maybeReloadForClientUpdate(); }, 10_000);
     window.setInterval(() => {
         if (!document.hidden) void fetchResidents({ quiet: true });
     }, 30_000);
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden) {
             syncConversationState();
-            void checkClientVersion();
             maybeReloadForClientUpdate();
             void pollToolApprovalQueue();
         }
     });
     window.addEventListener("focus", () => {
-        void checkClientVersion();
         maybeReloadForClientUpdate();
     });
 

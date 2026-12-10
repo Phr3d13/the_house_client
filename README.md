@@ -12,12 +12,13 @@ A focused local chat and work interface for The House AI residents. House admini
 - Separate assistant message segments around tool calls, with human-readable tool-use notices.
 - Durable tool-use notices reconstructed from the House conversation journal.
 - Contextual, one-shot tool approval prompts in the relevant resident conversation.
+- Resident-authored visual identity palettes, with House contrast checks and owner approval before application.
 - Cross-client conversation synchronization and durable checkpoint recovery after refresh/reconnect.
 - Active-turn cancellation and guarded recovery for unresolved runtime operations.
 
 Resident creation and configuration, model/provider settings, autonomy controls, capability permissions, tool-proposal administration, Memory Palace browsing, and system diagnostics remain in the server WebUI.
 
-The client does not own resident identity, memory, or conversation persistence. The House server remains authoritative.
+The client does not own resident identity, memory, visual identity, or conversation persistence. The House server remains authoritative. Resident palettes are stored with House resident state and follow the resident across clients that implement the theme contract.
 
 Dedicated Personal Space, House Space, document, scratchpad, and task panels are the next work-interface phase. They are not included yet: the House server needs narrowly scoped APIs for those resident-space records before the client can browse or edit them safely. The client will not access resident data directories or Git repositories directly.
 
@@ -71,7 +72,7 @@ If sign-in reports that owner authentication is not configured, configure `HOUSE
 
 ## API behavior
 
-The browser uses same-origin `/api/*` paths to House v1 resident, conversation, event-stream, and one-shot tool-approval endpoints. Approval cards are scoped to the selected resident's conversation; broader approval administration remains in the server WebUI.
+The browser uses same-origin `/api/*` paths to House v1 resident, conversation, event-stream, and one-shot tool-approval endpoints, plus resident visual-identity review endpoints. Approval cards are scoped to the selected resident's conversation; broader approval administration remains in the server WebUI.
 
 The client does not connect to Letta directly. House remains authoritative for resident identity, authorization, runtime activity, memory, and conversation history.
 

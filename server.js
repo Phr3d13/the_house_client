@@ -53,6 +53,9 @@ function proxyApiRequest(req, res) {
   if (req.headers.origin) headers.origin = API_TARGET.origin;
   else delete headers.origin;
 
+  const closeUpstream = () => {
+    if (upstream && !upstream.destroyed) upstream.destroy();
+  };
   const upstream = apiTransport.request({
     protocol: API_TARGET.protocol,
     hostname: API_TARGET.hostname,
@@ -67,14 +70,21 @@ function proxyApiRequest(req, res) {
     upstreamResponse.pipe(res);
   });
 
+  // A browser refresh closes the downstream SSE response. Close the
+  // corresponding upstream House request too, rather than leaving an orphaned
+  // event-stream connection alive in the client proxy.
+  res.once('close', closeUpstream);
+
   upstream.on('error', error => {
+    res.off('close', closeUpstream);
     if (!res.headersSent) {
       res.writeHead(502, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ success: false, error: 'Could not reach The House server', detail: error.message }));
-    } else {
+    } else if (!res.destroyed) {
       res.destroy(error);
     }
   });
+  upstream.on('close', () => res.off('close', closeUpstream));
   req.pipe(upstream);
 }
 

@@ -258,6 +258,92 @@ function renderResidentList() {
 /**
  * Select a resident and load their conversations
  */
+function applyResidentPalette(palette) {
+    const root = document.documentElement;
+    const fields = {
+        "--house-bg": "background", "--house-surface": "surface",
+        "--house-text": "text", "--house-muted": "muted",
+        "--house-primary": "primary", "--house-accent": "accent",
+        "--house-user-message": "user_message", "--house-assistant-message": "assistant_message",
+        "--house-border": "border", "--house-link": "link",
+    };
+    for (const [variable, field] of Object.entries(fields)) {
+        const value = palette && palette[field];
+        if (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)) root.style.setProperty(variable, value);
+        else root.style.removeProperty(variable);
+    }
+}
+
+async function loadResidentVisualIdentity(residentId, revision = residentSelectionRevision) {
+    applyResidentPalette(null);
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/residents/${encodeURIComponent(residentId)}/visual-identity`, { cache: "no-store" });
+        if (!response.ok) throw new Error(`Visual identity request failed: ${response.status}`);
+        const result = await response.json();
+        if (revision !== residentSelectionRevision || residentId !== selectedResidentId || !result.success) return;
+        const identity = result.data || {};
+        applyResidentPalette(identity.active_palette);
+        for (const old of chatContainer.querySelectorAll(".palette-review-card")) old.remove();
+        const pending = (identity.proposals || []).filter(item => item.status === "pending");
+        for (const proposal of pending) renderPaletteReviewCard(proposal, residentId, revision);
+    } catch (error) {
+        console.warn("Resident visual identity unavailable:", error.message);
+    }
+}
+
+function renderPaletteReviewCard(proposal, residentId, revision) {
+    const palette = proposal.palette || {};
+    const card = document.createElement("section");
+    card.className = "message system palette-review-card";
+    const title = document.createElement("strong");
+    title.textContent = `Resident palette proposal: ${palette.name || "Untitled"}`;
+    const rationale = document.createElement("p");
+    rationale.textContent = palette.rationale || "";
+    const swatches = document.createElement("div");
+    swatches.className = "palette-swatches";
+    for (const field of ["primary", "accent", "background", "surface", "text", "muted", "user_message", "assistant_message", "border", "link"]) {
+        const color = palette[field];
+        if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) continue;
+        const swatch = document.createElement("span");
+        swatch.className = "palette-swatch";
+        swatch.style.backgroundColor = color;
+        swatch.title = `${field}: ${color}`;
+        swatches.appendChild(swatch);
+    }
+    const actions = document.createElement("div");
+    actions.className = "contextual-approval-actions";
+    const status = document.createElement("p");
+    status.className = "approval-decision-status";
+    const decide = async decision => {
+        for (const button of actions.querySelectorAll("button")) button.disabled = true;
+        status.textContent = decision === "approved" ? "Applying palette…" : "Declining proposal…";
+        try {
+            const response = await apiFetch(`${API_BASE_URL}/residents/${encodeURIComponent(residentId)}/visual-identity/proposals/${encodeURIComponent(proposal.id)}/decision`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ decision }),
+            });
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.error || `Request failed: ${response.status}`);
+            status.textContent = decision === "approved" ? "Palette approved and applied." : "Palette declined.";
+            if (decision === "approved" && revision === residentSelectionRevision) applyResidentPalette(result.data.active_palette);
+            window.setTimeout(() => card.remove(), 1800);
+        } catch (error) {
+            status.textContent = `Could not record decision: ${error.message}`;
+            for (const button of actions.querySelectorAll("button")) button.disabled = false;
+        }
+    };
+    for (const [label, decision] of [["Approve palette", "approved"], ["Decline", "rejected"]]) {
+        const button = document.createElement("button");
+        button.className = "btn btn-primary";
+        button.type = "button";
+        button.textContent = label;
+        button.addEventListener("click", () => decide(decision));
+        actions.appendChild(button);
+    }
+    card.append(title, rationale, swatches, actions, status);
+    chatContainer.appendChild(card);
+}
+
 async function selectResident(residentId) {
     const revision = ++residentSelectionRevision;
     selectedResidentId = residentId;
@@ -274,6 +360,7 @@ async function selectResident(residentId) {
     renderResidentList();
     try {
         await loadConversations(residentId, revision);
+        if (revision === residentSelectionRevision) await loadResidentVisualIdentity(residentId, revision);
         if (revision === residentSelectionRevision) {
             renderActiveStreamsForResident(residentId);
             setResidentThinking(

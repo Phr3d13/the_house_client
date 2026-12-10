@@ -283,9 +283,16 @@ async function loadResidentVisualIdentity(residentId, revision = residentSelecti
         if (revision !== residentSelectionRevision || residentId !== selectedResidentId || !result.success) return;
         const identity = result.data || {};
         applyResidentPalette(identity.active_palette);
-        for (const old of chatContainer.querySelectorAll(".palette-review-card")) old.remove();
         const pending = (identity.proposals || []).filter(item => item.status === "pending");
-        for (const proposal of pending) renderPaletteReviewCard(proposal, residentId, revision);
+        const pendingIds = new Set(pending.map(item => item.id));
+        for (const old of chatContainer.querySelectorAll(".palette-review-card")) {
+            if (!pendingIds.has(old.dataset.proposalId)) old.remove();
+        }
+        const renderedIds = new Set(Array.from(chatContainer.querySelectorAll(".palette-review-card"))
+            .map(card => card.dataset.proposalId));
+        for (const proposal of pending) {
+            if (!renderedIds.has(proposal.id)) renderPaletteReviewCard(proposal, residentId, revision);
+        }
     } catch (error) {
         console.warn("Resident visual identity unavailable:", error.message);
     }
@@ -295,6 +302,7 @@ function renderPaletteReviewCard(proposal, residentId, revision) {
     const palette = proposal.palette || {};
     const card = document.createElement("section");
     card.className = "message system palette-review-card";
+    card.dataset.proposalId = proposal.id;
     const title = document.createElement("strong");
     title.textContent = `Resident palette proposal: ${palette.name || "Untitled"}`;
     const rationale = document.createElement("p");
@@ -368,6 +376,7 @@ async function selectResident(residentId) {
                 liveResidentActivity.get(residentId) || "thinking"
             );
             await syncRuntimeRecovery(residentId);
+        await loadResidentVisualIdentity(residentId, revision);
         }
     } finally {
         endResidentLoad(residentId);

@@ -130,6 +130,8 @@ test('standalone client serves a live UI fingerprint and disables stale static a
   assert.match(client, /fetch\("\/client-version", \{\s*cache: "no-store"/);
   assert.match(client, /window\.setInterval\(\(\) => \{ void checkClientVersion\(\); maybeReloadForClientUpdate\(\); \}, 10_000\)/);
   assert.match(client, /window\.addEventListener\("focus", \(\) => \{[\s\S]{0,120}checkClientVersion\(\)/);
+  assert.doesNotMatch(client, /if \(!HOUSE_CLIENT_VERSION\) return/);
+  assert.match(client, /HOUSE_CLIENT_VERSION && result\.version === HOUSE_CLIENT_VERSION/);
 });
 
 test('resident visual identity is fetched from House and only owner-approved palettes are applied', () => {

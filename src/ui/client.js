@@ -1683,6 +1683,10 @@ function renderPendingApprovals(pending) {
             actions.append(approve, deny);
             card.append(heading, description, argsLabel, args, expiry, actions, status);
             contextualApprovalCards.set(request.id, card);
+        }
+        // Conversation switches can detach the card without resolving the
+        // server-side request. Reattach it when its resident is selected again.
+        if (!card.isConnected || card.parentElement !== chatContainer) {
             chatContainer.appendChild(card);
         }
     }

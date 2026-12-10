@@ -737,7 +737,18 @@ function renderMessage(message) {
     else contentDiv.textContent = message.content;
 
     messageDiv.appendChild(contentDiv);
-    chatContainer.appendChild(messageDiv);
+    // A canonical user message can replace its optimistic bubble after the
+    // turn's live placeholder already exists. Insert it before that placeholder.
+    const followingStream = message.id
+        ? [...chatContainer.querySelectorAll(".live-stream-message[data-stream-user-message-id]")]
+            .find(element => element.dataset.streamUserMessageId === message.id)
+        : null;
+    chatContainer.insertBefore(messageDiv, followingStream || null);
+    if (message.id) {
+        for (const stream of liveTurnStreams.values()) {
+            if (stream.userMessageId === message.id) renderLiveStream(stream);
+        }
+    }
     scrollToBottom();
 }
 
@@ -1110,6 +1121,7 @@ function getOrCreateLiveStream(payload) {
             turnId: payload.turn_id,
             residentId: payload.resident_id,
             conversationId: payload.conversation_id,
+            userMessageId: payload.data?.user_message?.id || payload.user_message_id || null,
             text: "",
             statusLabel: "Thinking…",
             active: true,
@@ -1125,6 +1137,8 @@ function getOrCreateLiveStream(payload) {
     }
     if (stream.residentId !== payload.resident_id ||
         stream.conversationId !== payload.conversation_id) return null;
+    const userMessageId = payload.data?.user_message?.id || payload.user_message_id;
+    if (typeof userMessageId === "string" && userMessageId) stream.userMessageId = userMessageId;
     return stream;
 }
 
@@ -1158,6 +1172,7 @@ function renderLiveStream(stream) {
         const message = document.createElement("div");
         message.className = "message assistant live-stream-message";
         message.dataset.streamTurnId = stream.turnId;
+        if (stream.userMessageId) message.dataset.streamUserMessageId = stream.userMessageId;
         message.setAttribute("aria-live", "polite");
         message.setAttribute("aria-atomic", "false");
         const content = document.createElement("div");
@@ -1170,7 +1185,7 @@ function renderLiveStream(stream) {
 
     items.forEach((item, itemIndex) => {
         const message = stream.elements[itemIndex];
-        if (!message.isConnected || message.parentElement !== chatContainer) chatContainer.appendChild(message);
+        if (stream.userMessageId) message.dataset.streamUserMessageId = stream.userMessageId;
         message.title = stream.error || "";
         message.className = item.kind === "tool"
             ? "message system live-tool-notice"
@@ -1198,6 +1213,25 @@ function renderLiveStream(stream) {
             }
         }
     });
+
+    // Keep this turn's assistant/tool segments after their originating user
+    // message and before the next user message, independent of SSE timing.
+    const anchor = stream.userMessageId
+        ? [...chatContainer.querySelectorAll(".message.user[data-message-id]")]
+            .find(element => element.dataset.messageId === stream.userMessageId)
+        : null;
+    if (anchor) {
+        let nextUserMessage = anchor.nextElementSibling;
+        while (nextUserMessage &&
+            !(nextUserMessage.classList.contains("user") && nextUserMessage.dataset.messageId)) {
+            nextUserMessage = nextUserMessage.nextElementSibling;
+        }
+        for (const element of stream.elements) chatContainer.insertBefore(element, nextUserMessage);
+    } else {
+        for (const element of stream.elements) {
+            if (!element.isConnected || element.parentElement !== chatContainer) chatContainer.appendChild(element);
+        }
+    }
     scrollToBottom();
 }
 
@@ -1220,6 +1254,7 @@ function restoreDurableTurnStream(turn, residentId, conversationId = activeConve
         turn_id: turn.id,
         resident_id: residentId,
         conversation_id: turn.conversation_id || conversationId,
+        user_message_id: turn.user_message_id || null,
     });
     if (!stream) return null;
 
@@ -1390,6 +1425,9 @@ function connectHouseEventStream() {
         if (!payload?.resident_id || !payload?.turn_id) return;
         if (payload.resident_id !== selectedResidentId ||
             payload.conversation_id !== activeConversationId) return;
+        // The canonical user message is included in turn.started so receivers
+        // can render it before activity even while history refresh is pending.
+        if (payload.data?.user_message) renderMessage(payload.data.user_message);
         liveResidentActivity.set(payload.resident_id, "thinking");
         activeTurnOutcomeUncertain = false;
         // Resolve the turn ID and conversation from canonical House state.

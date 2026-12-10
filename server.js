@@ -23,7 +23,7 @@ let lastClientVersion = null;
 let updateWatchDebounce = null;
 
 function broadcastClientUpdate(version) {
-  const frame = `event: client.update_available\\ndata: ${JSON.stringify({ version })}\\n\\n`;
+  const frame = `event: client.update_available\ndata: ${JSON.stringify({ version })}\n\n`;
   for (const response of clientUpdateStreams) {
     if (response.destroyed || response.writableEnded) {
       clientUpdateStreams.delete(response);
@@ -192,7 +192,7 @@ const server = http.createServer(async (req, res) => {
       'X-Accel-Buffering': 'no',
     });
     res.flushHeaders?.();
-    res.write(': house-client-update-stream\\nretry: 1500\\n\\n');
+    res.write(': house-client-update-stream\nretry: 1500\n\n');
     clientUpdateStreams.add(res);
     const cleanup = () => clientUpdateStreams.delete(res);
     res.once('close', cleanup);

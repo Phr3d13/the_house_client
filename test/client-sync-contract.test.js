@@ -61,7 +61,7 @@ test('tool-use notices are visible live and reconstructed from durable House sta
 
 test('authenticated House SSE streams assistant deltas, tool status, and turn lifecycle', () => {
   assert.match(client, /new EventSource\(.*\/api\/v1\/events/);
-  for (const event of ['turn.started', 'turn.progress', 'tool.call.status', 'assistant.content.delta', 'turn.completed', 'turn.failed', 'turn.cancelled', 'turn.uncertain']) {
+  for (const event of ['resident.lifecycle.changed', 'turn.started', 'turn.progress', 'tool.call.status', 'assistant.content.delta', 'turn.completed', 'turn.failed', 'turn.cancelled', 'turn.uncertain']) {
     assert.ok(client.includes(event), `missing House event listener: ${event}`);
   }
 });
@@ -71,6 +71,13 @@ test('standalone client receives resident lifecycle changes live and reconciles 
   assert.match(client, /residentLifecycleStates\.set\(residentId, \{ \.\.\.previous, \.\.\.lifecycle \}\)/);
   assert.match(client, /void refreshResidentLifecycles\(\)/);
   assert.match(client, /if \(state\.phase === "reviewing"\) return "Reviewing"/);
+});
+
+test('resident activity distinguishes queued, waiting, active, and resting states', () => {
+  assert.match(client, /waiting_for_model_slot: "Waiting for model slot"/);
+  assert.match(client, /if \(state\.scheduler\?\.inference_queued > 0\) return "Queued for inference"/);
+  assert.match(client, /if \(state\.pending_work_count > 0 && state\.mode === "awake"\) return "Work queued"/);
+  assert.match(client, /updateResidentLiveActivity\(payload\.resident_id, "responding"\)/);
 });
 
 test('conversation UI restores canonical messages and durable partial-turn checkpoints', () => {

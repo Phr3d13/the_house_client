@@ -169,3 +169,16 @@ test('client client keeps interrupted-work review and checkpoint continuation in
   assert.match(client, /work-recovery/);
   assert.match(client, /original turn will not be replayed/);
 });
+
+
+test('standalone client does not display stale autonomy phases when autonomy is disabled', () => {
+  assert.match(client, /if \(state\.enabled !== true\) return "Autonomy disabled"/);
+  assert.ok(
+    client.indexOf('if (state.live_turn_status && liveLabels[state.live_turn_status])') <
+    client.indexOf('if (state.enabled !== true) return "Autonomy disabled"'),
+  );
+  assert.ok(
+    client.indexOf('if (state.enabled !== true) return "Autonomy disabled"') <
+    client.indexOf('if (state.phase === "considering" && state.mode === "awake") return "Considering"'),
+  );
+});

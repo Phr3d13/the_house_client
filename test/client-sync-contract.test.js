@@ -143,3 +143,15 @@ test('resident visual identity is fetched from House and only owner-approved pal
   assert.match(html, /--house-assistant-message/);
   assert.match(html, /\.palette-swatches/);
 });
+
+test('client client keeps interrupted-work review and checkpoint continuation in parity', () => {
+  assert.match(client, /refreshResidentWorkRecovery/);
+  assert.match(client, /appendResidentWorkRecoveryControls/);
+  assert.match(client, /reviewResidentRecoveryToolCall/);
+  assert.match(client, /continueResidentWorkFromCheckpoint/);
+  for (const decision of ['confirmed_applied', 'confirmed_not_applied', 'unable_to_determine', 'deferred']) {
+    assert.ok(client.includes(decision), `missing owner reconciliation decision: ${decision}`);
+  }
+  assert.match(client, /work-recovery/);
+  assert.match(client, /original turn will not be replayed/);
+});

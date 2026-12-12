@@ -196,3 +196,30 @@ test('client tucks interrupted work behind an accessible neutral control', () =>
   assert.match(html, /resident-work-recovery-toggle/);
   assert.match(html, /resident-work-recovery-panel/);
 });
+
+
+test('tool approval cards support session-scoped grants without adding an admin panel', () => {
+  assert.match(client, /Allow all of this type for this session/);
+  assert.match(client, /approveSession\.disabled = !request\.session_id/);
+  assert.match(client, /decide\("approve_session"\)/);
+  assert.match(client, /decision === "approve_session"/);
+});
+
+test('standalone composer sends validated images through the House message API', () => {
+  assert.match(html, /id="imageInput" type="file" accept="image\/jpeg,image\/png,image\/webp" multiple hidden/);
+  assert.match(html, /id="attachImageBtn"/);
+  assert.match(client, /Attach no more than four images per message/);
+  assert.match(client, /Combined image size must not exceed 8 MiB/);
+  assert.match(client, /file\.size > 6 \* 1024 \* 1024/);
+  assert.match(client, /readAsDataURL\(file\)/);
+  assert.match(client, /images: imageDataUrls/);
+  assert.match(client, /message\.attachments/);
+  assert.match(client, /\/attachments\/\$\{encodeURIComponent\(attachment\.id\)\}/);
+});
+
+test('chat scroll-follow behavior preserves reader position and exposes an explicit latest control', () => {
+  assert.match(client, /const CHAT_BOTTOM_THRESHOLD_PX = 72/);
+  assert.match(client, /chatFollowsBottom = isChatNearBottom\(\)/);
+  assert.match(client, /function scrollToBottom\(\{ force = false \} = \{\}\)/);
+  assert.match(html, /id="backToBottomBtn"/);
+});

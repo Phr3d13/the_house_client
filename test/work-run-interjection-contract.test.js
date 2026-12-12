@@ -12,3 +12,9 @@ test('standalone chat exposes an explicit safe-boundary work-run interjection ac
   assert.match(client, /interjections/);
   assert.match(client, /next work-run boundary/);
 });
+
+
+test('paused work-run interjections explain that guidance waits until resume', () => {
+  assert.match(client, /run\.status === "paused"/);
+  assert.match(client, /guidance will be delivered after you resume it/);
+});

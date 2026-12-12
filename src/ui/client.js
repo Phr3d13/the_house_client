@@ -213,6 +213,8 @@ async function checkClientVersion() {
 const residentList = document.getElementById("residentList");
 const chatContainer = document.getElementById("chatContainer");
 const messageInput = document.getElementById("messageInput");
+const imageInput = document.getElementById("imageInput");
+const attachImageBtn = document.getElementById("attachImageBtn");
 const sendBtn = document.getElementById("sendBtn");
 const stopBtn = document.getElementById("stopBtn");
 const interjectBtn = document.getElementById("interjectBtn");
@@ -1128,6 +1130,29 @@ function renderMessage(message) {
         messageDiv.appendChild(originLabel);
     }
 
+    const imageAttachments = Array.isArray(message.attachments)
+        ? message.attachments.filter(item => item?.mime_type?.startsWith("image/"))
+        : [];
+    if (imageAttachments.length) {
+        const attachmentLabel = document.createElement("div");
+        attachmentLabel.className = "message-origin-label";
+        attachmentLabel.textContent = `📷 ${imageAttachments.length} image${imageAttachments.length === 1 ? "" : "s"} attached`;
+        attachmentLabel.title = "Original image files are retained with this conversation.";
+        messageDiv.appendChild(attachmentLabel);
+        const gallery = document.createElement("div");
+        gallery.className = "message-attachments";
+        for (const attachment of imageAttachments) {
+            const image = document.createElement("img");
+            image.className = "message-attachment-image";
+            image.alt = "Image attached to this message";
+            image.loading = "lazy";
+            image.decoding = "async";
+            image.src = `${API_BASE_URL}/conversations/${encodeURIComponent(message.conversation_id)}/messages/${encodeURIComponent(message.id)}/attachments/${encodeURIComponent(attachment.id)}`;
+            gallery.appendChild(image);
+        }
+        messageDiv.appendChild(gallery);
+    }
+
     const contentDiv = document.createElement("div");
     contentDiv.className = "message-content";
     if (message.role === "assistant" || message.role === "user") renderMarkdown(contentDiv, message.content);
@@ -1351,7 +1376,9 @@ async function interjectActiveWorkRun() {
         if (!response.ok || !result.success) {
             throw new Error(result.error || "Could not queue interjection");
         }
-        showSystemMessage("Interjection queued. The current slice will finish; the resident will receive your guidance at the next work-run boundary.");
+        showSystemMessage(run.status === "paused"
+            ? "Interjection queued. This work run is paused; your guidance will be delivered after you resume it."
+            : "Interjection queued. The current slice will finish; the resident will receive your guidance at the next work-run boundary.");
     } catch (error) {
         showSystemMessage(`Could not interject: ${error.message}`);
     } finally {
@@ -1361,12 +1388,34 @@ async function interjectActiveWorkRun() {
 
 async function sendMessage() {
     const text = messageInput.value.trim();
-    if (!text || !selectedResidentId || !isResidentActive(selectedResidentId) ||
+    const selectedFiles = Array.from(imageInput?.files || []);
+    if ((!text && selectedFiles.length === 0) || !selectedResidentId || !isResidentActive(selectedResidentId) ||
         isResidentLoading(selectedResidentId) || sendingResidentIds.has(selectedResidentId)) return;
+
+    const targetResidentId = selectedResidentId;
+    let imageDataUrls = [];
+    try {
+        if (selectedFiles.length > 4) throw new Error("Attach no more than four images per message.");
+        for (const file of selectedFiles) {
+            if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 6 * 1024 * 1024) {
+                throw new Error("Images must be JPEG, PNG, or WebP files no larger than 6 MiB each.");
+            }
+        }
+        const totalBytes = selectedFiles.reduce((sum, file) => sum + file.size, 0);
+        if (totalBytes > 8 * 1024 * 1024) throw new Error("Combined image size must not exceed 8 MiB.");
+        imageDataUrls = await Promise.all(selectedFiles.map(file => new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+            reader.readAsDataURL(file);
+        })));
+    } catch (error) {
+        showSystemMessage(error.message);
+        return;
+    }
 
     // Freeze the recipient and conversation for this turn. Changing residents
     // while the request is in flight must never retarget or misrender the reply.
-    const targetResidentId = selectedResidentId;
     const selectionRevision = residentSelectionRevision;
     let targetConversationId = activeConversationId;
     sendingResidentIds.add(targetResidentId);
@@ -1375,7 +1424,7 @@ async function sendMessage() {
     const optimisticMessage = {
         id: crypto.randomUUID(),
         role: "user",
-        content: text,
+        content: text || `📷 ${selectedFiles.length} image${selectedFiles.length === 1 ? "" : "s"} attached`,
         resident_id: targetResidentId,
         conversation_id: targetConversationId,
         created_at: new Date().toISOString()
@@ -1383,6 +1432,8 @@ async function sendMessage() {
     renderMessage(optimisticMessage);
     const optimisticElement = chatContainer.lastElementChild;
     messageInput.value = "";
+    if (imageInput) imageInput.value = "";
+    if (attachImageBtn) attachImageBtn.textContent = "Attach image";
     messageInput.style.height = "auto";
 
     // The indicator is also driven by shared House turn state in other clients.
@@ -1395,7 +1446,7 @@ async function sendMessage() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     resident_id: targetResidentId,
-                    title: text.substring(0, 50)
+                    title: (text || "Image conversation").substring(0, 50)
                 })
             });
             const convResult = await convResponse.json();
@@ -1409,7 +1460,13 @@ async function sendMessage() {
         const response = await apiFetch(`${API_BASE_URL}/conversations/${targetConversationId}/messages`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: optimisticMessage.id, idempotency_key: optimisticMessage.id, role: "user", content: text })
+            body: JSON.stringify({
+                id: optimisticMessage.id,
+                idempotency_key: optimisticMessage.id,
+                role: "user",
+                content: text || "Please inspect the attached image.",
+                ...(imageDataUrls.length ? { images: imageDataUrls } : {}),
+            })
         });
         const result = await response.json();
         if (!response.ok || !result.success) {
@@ -2220,6 +2277,11 @@ async function init() {
     window.addEventListener("resize", resizeComposer);
     resizeComposer();
     sendBtn.addEventListener("click", sendMessage);
+    attachImageBtn?.addEventListener("click", () => imageInput?.click());
+    imageInput?.addEventListener("change", () => {
+        const count = imageInput.files?.length || 0;
+        if (attachImageBtn) attachImageBtn.textContent = count ? `Images (${count})` : "Attach image";
+    });
     stopBtn?.addEventListener("click", cancelActiveTurn);
     interjectBtn?.addEventListener("click", interjectActiveWorkRun);
     messageInput.addEventListener("keydown", event => {
@@ -2282,6 +2344,13 @@ function renderPendingApprovals(pending) {
             const approve = document.createElement("button");
             approve.className = "btn btn-primary";
             approve.textContent = "Approve once";
+            const approveSession = document.createElement("button");
+            approveSession.className = "btn btn-secondary";
+            approveSession.textContent = "Allow all of this type for this session";
+            approveSession.disabled = !request.session_id;
+            approveSession.title = request.session_id
+                ? "Automatically approve this exact tool type for this resident in this conversation only."
+                : "This request has no conversation session, so a session grant is unavailable.";
             const deny = document.createElement("button");
             deny.className = "btn btn-secondary";
             deny.textContent = "Deny";
@@ -2292,6 +2361,7 @@ function renderPendingApprovals(pending) {
 
             const decide = async decision => {
                 approve.disabled = true;
+                approveSession.disabled = true;
                 deny.disabled = true;
                 status.textContent = "Sending your decision…";
                 const reason = decision === "deny"
@@ -2305,9 +2375,11 @@ function renderPendingApprovals(pending) {
                     });
                     const result = await response.json();
                     if (!response.ok || !result.success) throw new Error(result.error || "Decision was not accepted");
-                    status.textContent = decision === "approve"
-                        ? "Approved once. The resident can continue this invocation."
-                        : "Denied. This invocation will not execute.";
+                    status.textContent = decision === "approve_session"
+                        ? `Approved ${request.tool_name || "this tool"} for this conversation session.`
+                        : decision === "approve"
+                            ? "Approved once. The resident can continue this invocation."
+                            : "Denied. This invocation will not execute.";
                     window.setTimeout(() => {
                         card.remove();
                         contextualApprovalCards.delete(request.id);
@@ -2316,12 +2388,14 @@ function renderPendingApprovals(pending) {
                 } catch (error) {
                     status.textContent = `Decision failed: ${error.message}`;
                     approve.disabled = false;
+                    approveSession.disabled = !request.session_id;
                     deny.disabled = false;
                 }
             };
             approve.addEventListener("click", () => void decide("approve"));
+            approveSession.addEventListener("click", () => void decide("approve_session"));
             deny.addEventListener("click", () => void decide("deny"));
-            actions.append(approve, deny);
+            actions.append(approve, approveSession, deny);
             card.append(heading, description, argsLabel, args, expiry, actions, status);
             contextualApprovalCards.set(request.id, card);
         }

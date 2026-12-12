@@ -215,6 +215,7 @@ const chatContainer = document.getElementById("chatContainer");
 const messageInput = document.getElementById("messageInput");
 const sendBtn = document.getElementById("sendBtn");
 const stopBtn = document.getElementById("stopBtn");
+const interjectBtn = document.getElementById("interjectBtn");
 
 let residentsRefreshInFlight = false;
 
@@ -1312,6 +1313,50 @@ function showUncertainTurnNotice(turn) {
 /**
  * Send a message to the selected resident
  */
+async function interjectActiveWorkRun() {
+    if (!selectedResidentId || !isResidentActive(selectedResidentId)) return;
+    const content = window.prompt(
+        "Send guidance to the active long-running task. It will be incorporated after the current bounded slice finishes (up to 2000 characters):",
+        "",
+    );
+    if (content === null || !content.trim()) return;
+    interjectBtn.disabled = true;
+    try {
+        const runsResponse = await apiFetch(
+            `${API_BASE_URL}/residents/${encodeURIComponent(selectedResidentId)}/work-runs?limit=20`,
+            { cache: "no-store" },
+        );
+        const runsResult = await runsResponse.json();
+        if (!runsResponse.ok || !runsResult.success) {
+            throw new Error(runsResult.error || "Could not inspect long-running work");
+        }
+        const run = (runsResult.data?.runs || []).find(item =>
+            ["queued", "running", "paused"].includes(item.status),
+        );
+        if (!run) {
+            showSystemMessage("There is no active long-running task to interject into.");
+            return;
+        }
+        const response = await apiFetch(
+            `${API_BASE_URL}/residents/${encodeURIComponent(selectedResidentId)}/work-runs/${encodeURIComponent(run.id)}/interjections`,
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ content: content.trim() }),
+            },
+        );
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+            throw new Error(result.error || "Could not queue interjection");
+        }
+        showSystemMessage("Interjection queued. The current slice will finish; the resident will receive your guidance at the next work-run boundary.");
+    } catch (error) {
+        showSystemMessage(`Could not interject: ${error.message}`);
+    } finally {
+        interjectBtn.disabled = false;
+    }
+}
+
 async function sendMessage() {
     const text = messageInput.value.trim();
     if (!text || !selectedResidentId || !isResidentActive(selectedResidentId) ||
@@ -2131,6 +2176,7 @@ async function init() {
     });
     sendBtn.addEventListener("click", sendMessage);
     stopBtn?.addEventListener("click", cancelActiveTurn);
+    interjectBtn?.addEventListener("click", interjectActiveWorkRun);
     messageInput.addEventListener("keydown", event => {
         if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();

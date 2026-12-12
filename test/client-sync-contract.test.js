@@ -191,7 +191,7 @@ test('client tucks interrupted work behind an accessible neutral control', () =>
   assert.match(client, /Outcome uncertain/);
   assert.match(client, /aria-expanded/);
   assert.match(client, /residentWorkRecoveryOpen/);
-  assert.match(client, /panel\\.hidden = !open/);
+  assert.match(client, /panel\.hidden = !open/);
   assert.match(client, /Continue from checkpoint/);
   assert.match(html, /resident-work-recovery-toggle/);
   assert.match(html, /resident-work-recovery-panel/);

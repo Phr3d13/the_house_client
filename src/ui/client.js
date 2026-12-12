@@ -286,8 +286,26 @@ function renderResidentList() {
 }
 
 
+function updateResidentLiveActivity(residentId, status) {
+    if (typeof residentId !== "string") return;
+    const previous = residentLifecycleStates.get(residentId) || {};
+    const next = { ...previous };
+    if (status) next.live_turn_status = status;
+    else delete next.live_turn_status;
+    residentLifecycleStates.set(residentId, next);
+    renderResidentList();
+}
+
 function residentLifecycleLabel(state) {
     if (!state) return "Lifecycle: loading…";
+    const liveLabels = {
+        thinking: "Thinking",
+        responding: "Responding",
+        using_tool: "Using a tool",
+        awaiting_approval: "Awaiting approval",
+        outcome_uncertain: "Turn uncertain",
+    };
+    if (state.live_turn_status && liveLabels[state.live_turn_status]) return liveLabels[state.live_turn_status];
     if (state.owner_paused) return "Owner paused";
     if (state.current_action) {
         if (state.phase === "reviewing") return "Reviewing";
@@ -1723,6 +1741,7 @@ function connectHouseEventStream() {
         let payload;
         try { payload = JSON.parse(event.data); } catch { return; }
         if (!payload?.resident_id || !payload?.turn_id) return;
+        updateResidentLiveActivity(payload.resident_id, "thinking");
         if (payload.resident_id !== selectedResidentId ||
             payload.conversation_id !== activeConversationId) return;
         // The canonical user message is included in turn.started so receivers
@@ -1749,6 +1768,7 @@ function connectHouseEventStream() {
         if (!payload?.resident_id || payload.resident_id !== selectedResidentId ||
             payload.conversation_id !== activeConversationId) return;
         const status = payload.data?.status;
+        updateResidentLiveActivity(payload.resident_id, "thinking");
         const labels = {
             preparing_resident_runtime: "Preparing resident runtime…",
             preparing_context: "Preparing conversation context…",
@@ -1774,6 +1794,9 @@ function connectHouseEventStream() {
         try { payload = JSON.parse(event.data); } catch { return; }
         if (!payload?.resident_id || payload.resident_id !== selectedResidentId) return;
         const status = payload.data?.status;
+        if (status === "awaiting_approval") updateResidentLiveActivity(payload.resident_id, "awaiting_approval");
+        else if (["requested", "executing"].includes(status)) updateResidentLiveActivity(payload.resident_id, "using_tool");
+        else if (["succeeded", "failed", "not_executed", "uncertain"].includes(status)) updateResidentLiveActivity(payload.resident_id, "thinking");
         if (!["requested", "awaiting_approval", "executing", "succeeded", "failed", "not_executed", "uncertain"].includes(status)) return;
         const stream = getOrCreateLiveStream(payload);
         if (payload.conversation_id === activeConversationId) {
@@ -1822,6 +1845,7 @@ function connectHouseEventStream() {
         try { payload = JSON.parse(event.data); } catch { return; }
         const delta = payload?.data?.text;
         if (typeof delta !== "string" || delta.length === 0) return;
+        updateResidentLiveActivity(payload.resident_id, "responding");
         const stream = getOrCreateLiveStream(payload);
         if (!stream) return;
         if (Number.isInteger(payload.sequence) && payload.sequence <= stream.lastSequence) return;
@@ -1843,6 +1867,7 @@ function connectHouseEventStream() {
     source.addEventListener("turn.uncertain", event => {
         let payload;
         try { payload = JSON.parse(event.data); } catch { return; }
+        updateResidentLiveActivity(payload.resident_id, "outcome_uncertain");
         const stream = liveTurnStreams.get(payload.turn_id);
         if (stream?.text) {
             stream.active = false;
@@ -1869,6 +1894,7 @@ function connectHouseEventStream() {
             let payload;
             try { payload = JSON.parse(event.data); } catch { return; }
             liveResidentActivity.delete(payload.resident_id);
+            updateResidentLiveActivity(payload.resident_id, null);
             if (payload.resident_id === selectedResidentId &&
                 payload.conversation_id === activeConversationId &&
                 activeTurnId === payload.turn_id) {
@@ -1932,7 +1958,7 @@ function connectHouseEventStream() {
     }
 
     for (const type of [
-        "turn.started", "turn.progress", "tool.call.status", "assistant.content.delta",
+        "resident.lifecycle.changed", "turn.started", "turn.progress", "tool.call.status", "assistant.content.delta",
         "turn.completed", "turn.failed", "turn.cancelled", "turn.uncertain",
     ]) {
         source.addEventListener(type, () => noteHouseEventReceived(type));

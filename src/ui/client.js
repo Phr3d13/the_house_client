@@ -77,52 +77,6 @@ async function apiFetch(input, init = {}) {
     return fetch(input, options);
 }
 
-const houseSettingsModal = document.getElementById("houseSettingsModal");
-const conversationTurnTimeoutInput = document.getElementById("conversationTurnTimeoutMinutes");
-const inferenceIdleTimeoutInput = document.getElementById("inferenceIdleTimeoutMinutes");
-const maxConcurrentInferenceInput = document.getElementById("maxConcurrentInference");
-const houseSettingsStatus = document.getElementById("houseSettingsStatus");
-
-async function openHouseSettings() {
-    const response = await apiFetch(`${API_BASE_URL}/settings`, { cache: "no-store" });
-    const result = await response.json();
-    if (!response.ok || !result.success) throw new Error(result.error || "Could not load House settings");
-    conversationTurnTimeoutInput.value = Math.round((result.data.conversation_turn_timeout_ms || 1800000) / 60000);
-    inferenceIdleTimeoutInput.value = Math.round((result.data.inference_idle_timeout_ms || 1800000) / 60000);
-    maxConcurrentInferenceInput.value = result.data.max_concurrent_inference || 1;
-    houseSettingsStatus.textContent = "Operational settings are stored separately from the owner key in settings.env.";
-    houseSettingsModal.classList.remove("hidden");
-}
-
-async function saveHouseSettings() {
-    const turnMinutes = Number(conversationTurnTimeoutInput.value);
-    const idleMinutes = Number(inferenceIdleTimeoutInput.value);
-    const concurrency = Number(maxConcurrentInferenceInput.value);
-    if (!Number.isInteger(turnMinutes) || turnMinutes < 1 || turnMinutes > 1440) throw new Error("Conversation turn duration must be between 1 and 1440 minutes.");
-    if (!Number.isInteger(idleMinutes) || idleMinutes < 1 || idleMinutes > 1440) throw new Error("Inference idle timeout must be between 1 and 1440 minutes.");
-    if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 16) throw new Error("Concurrent resident turns must be between 1 and 16.");
-    const response = await apiFetch(`${API_BASE_URL}/settings`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            conversation_turn_timeout_ms: turnMinutes * 60000,
-            inference_idle_timeout_ms: idleMinutes * 60000,
-            max_concurrent_inference: concurrency
-        })
-    });
-    const result = await response.json();
-    if (!response.ok || !result.success) throw new Error(result.error || "Could not save House settings");
-    houseSettingsStatus.textContent = "Settings saved and applied.";
-}
-document.getElementById("houseSettingsBtn")?.addEventListener("click", () => {
-    void openHouseSettings().catch(error => alert(error.message));
-});
-document.getElementById("closeSettingsBtn")?.addEventListener("click", () => houseSettingsModal.classList.add("hidden"));
-document.getElementById("cancelSettingsBtn")?.addEventListener("click", () => houseSettingsModal.classList.add("hidden"));
-document.getElementById("saveSettingsBtn")?.addEventListener("click", () => {
-    void saveHouseSettings().catch(error => alert(error.message));
-});
-
 // State
 let residents = [];
 const residentLifecycleStates = new Map();

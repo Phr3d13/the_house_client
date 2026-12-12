@@ -182,3 +182,17 @@ test('standalone client does not display stale autonomy phases when autonomy is 
     client.indexOf('if (state.phase === "considering" && state.mode === "awake") return "Considering"'),
   );
 });
+
+
+test('client tucks interrupted work behind an accessible neutral control', () => {
+  assert.match(client, /classifyResidentRecoveryRecord/);
+  assert.match(client, /Checkpoint preserved/);
+  assert.match(client, /Review needed/);
+  assert.match(client, /Outcome uncertain/);
+  assert.match(client, /aria-expanded/);
+  assert.match(client, /residentWorkRecoveryOpen/);
+  assert.match(client, /panel\\.hidden = !open/);
+  assert.match(client, /Continue from checkpoint/);
+  assert.match(html, /resident-work-recovery-toggle/);
+  assert.match(html, /resident-work-recovery-panel/);
+});

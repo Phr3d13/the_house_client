@@ -619,6 +619,7 @@
             <div class="sidebar-header">
                 <h1>The House</h1>
                 <p class="client-purpose">Chat &amp; Work</p>
+                <button class="btn btn-secondary" id="houseSettingsBtn" style="width:100%;margin-top:12px">House Settings</button>
             </div>
             <div class="resident-list" id="residentList">
                 <!-- Residents will be rendered here -->
@@ -677,6 +678,19 @@
         </div>
     </div>
 
+    <div class="modal hidden" id="houseSettingsModal" role="dialog" aria-modal="true" aria-labelledby="houseSettingsTitle">
+        <div class="modal-content">
+            <div class="modal-header"><h2 class="modal-title" id="houseSettingsTitle">House Settings</h2><button class="close-btn" id="closeSettingsBtn">&times;</button></div>
+            <section class="capability-section">
+                <h3 class="form-label">Inference &amp; execution</h3>
+                <div class="form-group"><label class="form-label" for="conversationTurnTimeoutMinutes">Maximum conversation turn duration (minutes)</label><input class="form-input" id="conversationTurnTimeoutMinutes" type="number" min="1" max="1440" step="1"><small style="color:#888">Default: 30 minutes. Maximum: 24 hours. Applies to new turns.</small></div>
+                <div class="form-group"><label class="form-label" for="inferenceIdleTimeoutMinutes">Inference idle timeout (minutes)</label><input class="form-input" id="inferenceIdleTimeoutMinutes" type="number" min="1" max="1440" step="1"><small style="color:#888">How long House waits for the next inference event before treating the backend as idle.</small></div>
+                <div class="form-group"><label class="form-label" for="maxConcurrentInference">Maximum concurrent resident turns</label><input class="form-input" id="maxConcurrentInference" type="number" min="1" max="16" step="1"><small style="color:#888">Increasing this allows more residents to use inference simultaneously and may increase hardware load.</small></div>
+            </section>
+            <div class="capability-status" id="houseSettingsStatus" role="status" aria-live="polite"></div>
+            <div class="form-actions"><button class="btn btn-secondary" id="cancelSettingsBtn">Cancel</button><button class="btn btn-primary" id="saveSettingsBtn">Save Settings</button></div>
+        </div>
+    </div>
     <script type="module" src="/src/ui/client.js"></script>
 </body>
 </html>

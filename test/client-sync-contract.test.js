@@ -66,6 +66,13 @@ test('authenticated House SSE streams assistant deltas, tool status, and turn li
   }
 });
 
+test('standalone client receives resident lifecycle changes live and reconciles after reconnect', () => {
+  assert.match(client, /addEventListener\("resident\.lifecycle\.changed"/);
+  assert.match(client, /residentLifecycleStates\.set\(residentId, \{ \.\.\.previous, \.\.\.lifecycle \}\)/);
+  assert.match(client, /void refreshResidentLifecycles\(\)/);
+  assert.match(client, /if \(state\.phase === "reviewing"\) return "Reviewing"/);
+});
+
 test('conversation UI restores canonical messages and durable partial-turn checkpoints', () => {
   assert.match(client, /partial_turns/);
   assert.match(client, /restoreConversationStreamCheckpoints/);

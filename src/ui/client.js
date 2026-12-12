@@ -764,6 +764,7 @@ async function selectResident(residentId) {
     beginResidentLoad(residentId);
     updateSendButton();
     chatContainer.innerHTML = "";
+    resetChatScrollFollow();
     renderResidentList();
     try {
         await loadConversations(residentId, revision);
@@ -834,6 +835,7 @@ async function loadConversationHistory(conversationId, revision = residentSelect
     const residentId = selectedResidentId;
     activeConversationId = conversationId;
     chatContainer.innerHTML = "";
+    resetChatScrollFollow();
 
     if (!conversationId) {
         showEmptyState("No conversation yet. Send a message to start one.");
@@ -867,7 +869,7 @@ async function loadConversationHistory(conversationId, revision = residentSelect
             Boolean(activeTurn),
             liveResidentActivity.get(selectedResidentId) || "thinking"
         );
-        scrollToBottom();
+        resetChatScrollFollow();
         console.info("[House UI timing] Conversation history", {
             messageCount: messages.length,
             historyFetchMs: Math.round(historyFetchMs),
@@ -1534,11 +1536,46 @@ async function cancelActiveTurn() {
 }
 
 /**
- * Scroll the conversation viewport to its latest activity.
+ * Follow new activity only while the reader is already at the bottom.
+ * Scrolling upward opts out until the reader explicitly returns.
  */
-function scrollToBottom() {
-    chatContainer.scrollTop = chatContainer.scrollHeight;
+const CHAT_BOTTOM_THRESHOLD_PX = 72;
+let chatFollowsBottom = true;
+
+function isChatNearBottom() {
+    return chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight <= CHAT_BOTTOM_THRESHOLD_PX;
 }
+
+function updateBackToBottomButton() {
+    const button = document.getElementById("backToBottomBtn");
+    if (!button) return;
+    const hasOverflow = chatContainer.scrollHeight > chatContainer.clientHeight + 8;
+    button.hidden = !hasOverflow || isChatNearBottom();
+}
+
+chatContainer.addEventListener("scroll", () => {
+    chatFollowsBottom = isChatNearBottom();
+    updateBackToBottomButton();
+}, { passive: true });
+
+function scrollToBottom({ force = false } = {}) {
+    if (!force && !chatFollowsBottom) {
+        updateBackToBottomButton();
+        return;
+    }
+    chatFollowsBottom = true;
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+    requestAnimationFrame(updateBackToBottomButton);
+}
+
+function resetChatScrollFollow() {
+    chatFollowsBottom = true;
+    scrollToBottom({ force: true });
+}
+
+document.getElementById("backToBottomBtn")?.addEventListener("click", () => {
+    scrollToBottom({ force: true });
+});
 
 /**
  * Live assistant text is rendered from normalized House content events and

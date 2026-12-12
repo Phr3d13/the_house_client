@@ -190,18 +190,8 @@
         }
         .palette-review-card p { color: var(--house-muted); margin: 8px 0; }
 
-        .main {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            position: relative;
-        }
-
-        .chat-container {
-            flex: 1;
-            overflow-y: auto;
-            padding: 20px;
-        }
+        .main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+        .chat-container { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 18px; }
 
         .house-event-stream-status {
             position: absolute;
@@ -363,53 +353,19 @@
             .thinking-dots span { animation: none; opacity: 0.8; }
         }
 
-        .input-area {
-            padding: 20px;
-            border-top: 1px solid var(--house-border);
-            background: var(--house-surface);
-        }
-
-        .input-container {
-            max-width: 800px;
-            margin: 0 auto;
-            position: relative;
-        }
-
-        .message-input {
-            width: 100%;
-            padding: 14px 48px 14px 16px;
-            border-radius: 8px;
-            border: 1px solid var(--house-border);
-            background: var(--house-user-message);
-            color: var(--house-text);
-            font-size: 1rem;
-            resize: none;
-            min-height: 50px;
-            max-height: 200px;
-            font-family: inherit;
-        }
+        .input-area { flex: 0 0 auto; padding: 9px 16px 10px; border-top: 1px solid var(--house-border); background: var(--house-surface); }
+        .input-container { display: flex; flex-direction: column; gap: 7px; width: 100%; max-width: 900px; margin: 0 auto; position: relative; }
+        .message-input { display: block; width: 100%; min-width: 0; min-height: 44px; max-height: min(240px, 38vh); overflow-y: hidden; padding: 10px 13px; border-radius: 8px; border: 1px solid var(--house-border); background: var(--house-user-message); color: var(--house-text); font-size: 1rem; line-height: 1.45; resize: none; font-family: inherit; }
+        .composer-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
 
         .message-input:focus {
             outline: none;
             border-color: var(--house-primary);
         }
 
-        .send-btn {
-            position: absolute;
-            right: 8px;
-            bottom: 8px;
-            background: var(--house-primary);
-            border: none;
-            border-radius: 4px;
-            width: 32px;
-            height: 32px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: var(--house-bg);
-            transition: filter 0.2s;
-        }
+        .send-btn { position: static; flex: 0 0 auto; min-width: 40px; min-height: 34px; padding: 5px 11px; background: var(--house-primary); border: none; border-radius: 5px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: var(--house-bg); font: inherit; font-size: .88rem; line-height: 1.2; transition: filter 0.2s; }
+        #sendBtn { width: 40px; padding: 5px; }
+        @media (max-width: 520px) { .input-area { padding: 7px 9px 8px; } .chat-container { padding: 10px; } .composer-actions { gap: 5px; } .send-btn { min-height: 32px; padding: 5px 9px; } }
 
         .send-btn:hover {
             filter: brightness(1.12);
@@ -640,14 +596,16 @@
                         placeholder="Type your message..."
                         rows="1"
                     ></textarea>
-                    <button class="send-btn" id="sendBtn">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <line x1="22" y1="2" x2="11" y2="13"></line>
-                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                        </svg>
-                    </button>
-                    <button class="send-btn" id="interjectBtn" type="button" style="background:#51452a;min-width:100px">Interject</button>
-                    <button class="send-btn" id="stopBtn" type="button" style="background:#8b3030;min-width:88px" hidden>Stop</button>
+                    <div class="composer-actions">
+                        <button class="send-btn" id="interjectBtn" type="button" style="background:#51452a">Interject</button>
+                        <button class="send-btn" id="stopBtn" type="button" style="background:#8b3030;min-width:88px" hidden>Stop</button>
+                        <button class="send-btn" id="sendBtn" aria-label="Send message" title="Send message">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="22" y1="2" x2="11" y2="13"></line>
+                                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                            </svg>
+                        </button>
+                    </div>
                 </div>
             </div>
         </main>

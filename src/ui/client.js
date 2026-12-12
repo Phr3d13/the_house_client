@@ -2169,11 +2169,19 @@ async function init() {
 
     if (residents.length > 0) await selectResident(residents[0].id);
 
-    messageInput.addEventListener("input", function() {
-        this.style.height = "auto";
-        this.style.height = Math.min(this.scrollHeight, 200) + "px";
+    const resizeComposer = () => {
+        messageInput.style.height = "auto";
+        const maxHeight = Math.min(240, Math.floor(window.innerHeight * 0.38));
+        const nextHeight = Math.min(messageInput.scrollHeight, maxHeight);
+        messageInput.style.height = `${nextHeight}px`;
+        messageInput.style.overflowY = messageInput.scrollHeight > maxHeight ? "auto" : "hidden";
+    };
+    messageInput.addEventListener("input", () => {
+        resizeComposer();
         updateSendButton();
     });
+    window.addEventListener("resize", resizeComposer);
+    resizeComposer();
     sendBtn.addEventListener("click", sendMessage);
     stopBtn?.addEventListener("click", cancelActiveTurn);
     interjectBtn?.addEventListener("click", interjectActiveWorkRun);

@@ -53,12 +53,26 @@ test('assistant output remains split into separate bubbles around tool calls', (
   assert.match(client, /renderLiveStream/);
 });
 
+test('tool notices wait for their originating prompt and reconcile by live call ID', () => {
+  assert.match(client, /payload\\.data\\?\\.user_message\\?\\.id \\|\\| payload\\.user_message_id/);
+  assert.match(client, /dataset\\.toolCallId = item\\.notice\\.callId/);
+  assert.match(client, /tool-use-notice live-tool-notice/);
+  assert.match(client, /if \\(!userMessage\\) \\{\\s*notice\\.remove\\(\\);\\s*return;/);
+  assert.doesNotMatch(client, /else chatContainer\\.appendChild\\(notice\\)/);
+});
 test('tool-use notices are visible live and reconstructed from durable House state', () => {
   assert.match(client, /renderToolCallNotice/);
   assert.match(client, /tool_calls/);
   assert.match(client, /Jarvis used \$\{capability\}/);
 });
 
+test('Markdown underscore emphasis does not consume underscores inside capability identifiers', () => {
+  const delimiter = "(?<![\\w])_([^_\\n]+)_(?![\\w])";
+  assert.ok(client.includes(delimiter), 'expected underscore emphasis to respect word boundaries');
+  const emphasis = new RegExp("(?<![\\w])_([^_\\n]+)_(?![\\w])", "g");
+  assert.equal('house_thing_thing'.replace(emphasis, '<em>$1</em>'), 'house_thing_thing');
+  assert.equal('_italic text_'.replace(emphasis, '<em>$1</em>'), '<em>italic text</em>');
+});
 test('authenticated House SSE streams assistant deltas, tool status, and turn lifecycle', () => {
   assert.match(client, /new EventSource\(.*\/api\/v1\/events/);
   for (const event of ['resident.lifecycle.changed', 'turn.started', 'turn.progress', 'tool.call.status', 'assistant.content.delta', 'turn.completed', 'turn.failed', 'turn.cancelled', 'turn.uncertain']) {

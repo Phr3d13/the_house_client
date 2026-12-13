@@ -1,4 +1,4 @@
-import { getStandaloneProviderOutcomes } from "./work-recovery-counts.js";
+import { getStandaloneCapabilityOutcomes, getStandaloneProviderOutcomes } from "./work-recovery-counts.js";
 
 /**
  * The House Client
@@ -666,7 +666,8 @@ function classifyResidentRecoveryRecord(record) {
     if (record.provider_outcome_uncertain === true || record.provider_recovery ||
         record.turn?.outcome_uncertain === true ||
         record.turn?.status === "uncertain" ||
-        calls.some(call => ["uncertain", "executing", "awaiting_approval"].includes(call.status))) {
+        calls.some(call => ["uncertain", "executing"].includes(call.status) &&
+            call.owner_review_required && !call.owner_review_resolved)) {
         return { key: "uncertain", label: "Outcome uncertain" };
     }
     if (record.resident_provider_outcome_hold === true && record.provider_outcome_uncertain !== true) {
@@ -683,8 +684,10 @@ function appendResidentWorkRecoveryControls(residentItem, resident) {
     const recovery = residentWorkRecoveryStates.get(resident.id);
     const records = recovery?.items || [];
     const providerOutcomes = recovery?.provider_outcomes || [];
+    const capabilityOutcomes = recovery?.capability_outcomes || [];
     const standaloneProviderOutcomes = getStandaloneProviderOutcomes(records, providerOutcomes);
-    const itemCount = records.length + standaloneProviderOutcomes.length;
+    const standaloneCapabilityOutcomes = getStandaloneCapabilityOutcomes(records, capabilityOutcomes);
+    const itemCount = records.length + standaloneProviderOutcomes.length + standaloneCapabilityOutcomes.length;
     if (!itemCount) {
         residentWorkRecoveryOpen.delete(resident.id);
         return;
@@ -692,7 +695,7 @@ function appendResidentWorkRecoveryControls(residentItem, resident) {
 
     const attentionCount = records.filter(record =>
         classifyResidentRecoveryRecord(record).key !== "preserved"
-    ).length + standaloneProviderOutcomes.length;
+    ).length + standaloneProviderOutcomes.length + standaloneCapabilityOutcomes.length;
     const panelId = `resident-work-recovery-${resident.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
     const wrapper = document.createElement("div");
     wrapper.className = "resident-work-recovery";
@@ -703,11 +706,11 @@ function appendResidentWorkRecoveryControls(residentItem, resident) {
     toggle.setAttribute("aria-expanded", String(residentWorkRecoveryOpen.has(resident.id)));
     toggle.setAttribute("aria-controls", panelId);
     toggle.setAttribute("aria-label",
-        `Interrupted work: ${itemCount} item${itemCount === 1 ? "" : "s"}` +
+        `Recovery: ${itemCount} item${itemCount === 1 ? "" : "s"}` +
         (attentionCount ? `; ${attentionCount} need attention` : ""));
     toggle.title = attentionCount
-        ? `${itemCount} interrupted work item(s); ${attentionCount} need attention`
-        : `${itemCount} preserved interrupted work item(s)`;
+        ? `${itemCount} recovery item(s); ${attentionCount} need attention`
+        : `${itemCount} preserved recovery item(s)`;
     const icon = document.createElement("span");
     icon.setAttribute("aria-hidden", "true");
     icon.textContent = "▤";
@@ -813,7 +816,7 @@ function appendResidentWorkRecoveryControls(residentItem, resident) {
                 callRow.appendChild(prior);
             }
             if (call.owner_review_required && !call.owner_review_resolved &&
-                ["failed", "uncertain", "executing", "awaiting_approval"].includes(call.status)) {
+                ["failed", "uncertain", "executing"].includes(call.status)) {
                 const reviewButtons = document.createElement("div");
                 reviewButtons.className = "resident-work-recovery-actions";
                 for (const [decision, label] of [
@@ -863,6 +866,7 @@ function appendResidentWorkRecoveryControls(residentItem, resident) {
     for (const providerRecovery of standaloneProviderOutcomes) {
         appendProviderRecoveryCard(panel, resident.id, providerRecovery);
     }
+    appendCapabilityRecoveryGroups(panel, resident.id, standaloneCapabilityOutcomes);
     wrapper.appendChild(panel);
     residentItem.appendChild(wrapper);
 }
@@ -1020,6 +1024,92 @@ async function reconcileResidentProviderOutcome(residentId,recovery,decision) {
             :"Your review was recorded. The provider safety hold remains in place.");
     }catch(error){window.alert(`Could not reconcile provider outcome: ${error.message}`);}
     finally{recoveryActionInFlight.delete(residentId);renderResidentList();}
+}
+
+function appendCapabilityRecoveryGroups(container, residentId, outcomes) {
+    if (!Array.isArray(outcomes) || outcomes.length === 0) return;
+    const section = document.createElement("section");
+    section.className = "resident-work-recovery-record review";
+    const heading = document.createElement("strong");
+    heading.textContent = `Other operations needing review · ${outcomes.length}`;
+    section.appendChild(heading);
+    const explanation = document.createElement("div");
+    explanation.className = "resident-work-recovery-meta";
+    explanation.textContent = "These operations are not already shown inside the interrupted checkpoints. Only possible House changes without a confirmed outcome appear here; read-only calls and approvals that never ran are excluded.";
+    section.appendChild(explanation);
+
+    const groups = new Map();
+    for (const outcome of outcomes) {
+        const key = outcome.turn_id || "unknown";
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(outcome);
+    }
+    for (const [turnId, items] of groups) {
+        const group = document.createElement("div");
+        group.className = "resident-work-recovery-group";
+        const title = document.createElement("strong");
+        title.textContent = `Turn ${String(turnId).slice(0, 8)} · ${items.length} operation${items.length === 1 ? "" : "s"}`;
+        group.appendChild(title);
+        for (const outcome of items) appendCapabilityRecoveryCard(group, residentId, outcome);
+        section.appendChild(group);
+    }
+    container.appendChild(section);
+}
+
+function appendCapabilityRecoveryCard(container, residentId, outcome) {
+    const card = document.createElement("article");
+    card.className = "resident-work-recovery-call";
+    const call = outcome.call || {};
+    const title = document.createElement("strong");
+    title.textContent = call.capability || "Unknown House operation";
+    card.appendChild(title);
+    const detail = document.createElement("div");
+    detail.className = "resident-work-recovery-meta";
+    detail.textContent = `${call.status || "unknown"} · ${call.effect_class === "house_mutation" ? "May have changed House data" : "Effect type needs inspection"}`;
+    card.appendChild(detail);
+    const explanation = document.createElement("div");
+    explanation.className = "resident-work-recovery-meta";
+    explanation.textContent = call.status === "failed"
+        ? "House reported a failure, but a partial change cannot be ruled out. Check the relevant House data before deciding."
+        : "This operation started without a confirmed final result. Check the relevant House data before deciding whether it took effect.";
+    card.appendChild(explanation);
+    const evidence = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Operation details";
+    const pre = document.createElement("pre");
+    pre.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto";
+    pre.textContent = JSON.stringify({
+        arguments: call.arguments ?? {},
+        result: call.result ?? null,
+        error: call.error ?? null,
+        latest_owner_review: call.latest_owner_review ?? null,
+    }, null, 2);
+    evidence.append(summary, pre);
+    card.appendChild(evidence);
+    const actions = document.createElement("div");
+    actions.className = "resident-work-recovery-actions";
+    for (const [decision, label] of [
+        ["confirmed_applied", "Confirmed applied"],
+        ["confirmed_not_applied", "Confirmed not applied"],
+        ["unable_to_determine", "Can't determine"],
+        ["deferred", "Defer review"],
+    ]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.disabled = !outcome.can_review_tool_calls || recoveryActionInFlight.has(residentId);
+        button.addEventListener("click", event => {
+            event.stopPropagation();
+            const record = {
+                turn: { id: outcome.turn_id, conversation_id: outcome.conversation_id },
+                can_review_tool_calls: outcome.can_review_tool_calls,
+            };
+            void reviewResidentRecoveryToolCall(residentId, record, call, decision);
+        });
+        actions.appendChild(button);
+    }
+    card.appendChild(actions);
+    container.appendChild(card);
 }
 
 async function reviewResidentRecoveryToolCall(residentId, record, call, decision) {

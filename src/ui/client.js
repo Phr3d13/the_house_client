@@ -1438,9 +1438,9 @@ function showSystemMessage(text) {
 }
 
 /**
- * Surface unresolved runtime outcomes without claiming the resident stopped.
- * The durable House turn remains running until backend completion/cancellation
- * is confirmed, so the owner must not blindly resend the same request.
+ * Surface provider-side outcome uncertainty without claiming backend cancellation.
+ * House's local turn is terminal once the runtime unwinds, but the provider may
+ * not acknowledge cancellation. The owner must review before continuing.
  */
 function showUncertainTurnNotice(turn) {
     if (!turn || !["running", "interrupted"].includes(turn.status) || !turn.error) return;

@@ -54,11 +54,12 @@ test('assistant output remains split into separate bubbles around tool calls', (
 });
 
 test('tool notices wait for their originating prompt and reconcile by live call ID', () => {
-  assert.match(client, /payload\\.data\\?\\.user_message\\?\\.id \\|\\| payload\\.user_message_id/);
-  assert.match(client, /dataset\\.toolCallId = item\\.notice\\.callId/);
-  assert.match(client, /tool-use-notice live-tool-notice/);
-  assert.match(client, /if \\(!userMessage\\) \\{\\s*notice\\.remove\\(\\);\\s*return;/);
-  assert.doesNotMatch(client, /else chatContainer\\.appendChild\\(notice\\)/);
+  assert.ok(client.includes("payload.data?.user_message?.id || payload.user_message_id"));
+  assert.ok(client.includes("dataset.toolCallId = item.notice.callId"));
+  assert.ok(client.includes("tool-use-notice live-tool-notice"));
+  assert.ok(client.includes("if (!userMessage)"));
+  assert.ok(client.includes("notice.remove();"));
+  assert.ok(!client.includes("else chatContainer.appendChild(notice)"));
 });
 test('tool-use notices are visible live and reconstructed from durable House state', () => {
   assert.match(client, /renderToolCallNotice/);

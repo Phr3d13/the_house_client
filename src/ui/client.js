@@ -2328,6 +2328,9 @@ async function init() {
     // that already exist and provides their conversation/work surface.
     connectHouseEventStream();
     window.setInterval(syncConversationState, 15_000);
+    window.setInterval(() => {
+        if (!document.hidden && selectedResidentId) void loadInferenceUsage(selectedResidentId);
+    }, 15_000);
     connectClientUpdateStream();
     void checkClientVersion();
     window.setInterval(() => {

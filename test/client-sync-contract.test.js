@@ -60,6 +60,8 @@ test('tool notices wait for their originating prompt and reconcile by live call 
   assert.ok(client.includes("if (!userMessage)"));
   assert.ok(client.includes("notice.remove();"));
   assert.ok(!client.includes("else chatContainer.appendChild(notice)"));
+  assert.ok(client.includes("Keep it detached until"));
+  assert.ok(client.includes("if (element.parentElement === chatContainer) element.remove()"));
 });
 test('tool-use notices are visible live and reconstructed from durable House state', () => {
   assert.match(client, /renderToolCallNotice/);

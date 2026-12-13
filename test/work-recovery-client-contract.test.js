@@ -30,6 +30,14 @@ test('standalone client controls blocked long-running work through the original 
 });
 
 
+test('standalone client starts durable long-running work through the shared House endpoint', () => {
+  assert.match(client, /startResidentWorkRun/);
+  assert.match(client, /\/residents\/\$\{encodeURIComponent\(residentId\)\}\/work-runs/);
+  assert.match(client, /max_duration_ms: 6 \* 60 \* 60 \* 1000/);
+  assert.match(client, /slice_timeout_ms: 30 \* 60 \* 1000/);
+  assert.match(client, /closing this page will not cancel it/);
+});
+
 test('standalone recovery badge excludes provider outcomes already shown inside checkpoint cards', () => {
   const records = [
     { turn: { id: 'turn-a' } },

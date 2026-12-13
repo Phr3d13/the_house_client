@@ -432,43 +432,23 @@ async function refreshResidentWorkRuns(residentId) {
 
 function appendResidentWorkRunControls(residentItem, resident) {
     const runs = residentWorkRunStates.get(resident.id)?.runs || [];
-    const visibleRuns = runs.filter(run => ["queued", "running", "paused", "blocked_uncertain"].includes(run.status))
+    const visible = runs.filter(run => ["queued", "running", "paused", "blocked_uncertain"].includes(run.status))
         .concat(runs.filter(run => ["completed", "failed", "cancelled", "expired"].includes(run.status)).slice(0, 2));
-    const activeRun = runs.find(run => ["queued", "running", "paused", "blocked_uncertain"].includes(run.status));
-    const busy = workRunControlInFlight.has(resident.id);
-    const wrapper = document.createElement("div");
-    wrapper.className = "resident-work-runs";
-
-    const startActions = document.createElement("div");
-    startActions.className = "resident-work-run-actions";
-    const startButton = document.createElement("button");
-    startButton.type = "button";
-    startButton.textContent = "Start long-running work · 6 hours";
-    startButton.title = activeRun
-        ? "This resident already has an active long-running work run."
-        : "Start a durable background objective. House works in resumable slices; closing this page will not cancel it.";
-    startButton.disabled = Boolean(activeRun) || busy;
-    startButton.addEventListener("click", event => {
-        event.stopPropagation();
-        void startResidentWorkRun(resident.id);
-    });
-    startActions.appendChild(startButton);
-    wrapper.appendChild(startActions);
-
-    if (!visibleRuns.length) {
+    if (!visible.length) {
         residentWorkRunsOpen.delete(resident.id);
-        residentItem.appendChild(wrapper);
         return;
     }
-    const blocked = visibleRuns.filter(run => run.status === "blocked_uncertain").length;
+    const blocked = visible.filter(run => run.status === "blocked_uncertain").length;
     const panelId = `resident-work-runs-${resident.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+    const wrapper = document.createElement("div");
+    wrapper.className = "resident-work-runs";
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "resident-work-recovery-toggle";
     const open = residentWorkRunsOpen.has(resident.id);
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-controls", panelId);
-    toggle.textContent = `Long-running work · ${visibleRuns.length}${blocked ? ` · ${blocked} need review` : ""}`;
+    toggle.textContent = `Long-running work · ${visible.length}${blocked ? ` · ${blocked} need review` : ""}`;
     if (blocked) toggle.classList.add("resident-work-recovery-attention");
     toggle.addEventListener("click", event => {
         event.stopPropagation();
@@ -479,14 +459,13 @@ function appendResidentWorkRunControls(residentItem, resident) {
         panel.hidden = !next;
     });
     wrapper.appendChild(toggle);
-
     const panel = document.createElement("section");
     panel.id = panelId;
     panel.className = "resident-work-runs-panel";
     panel.hidden = !open;
     panel.setAttribute("aria-label", "Long-running work runs");
     panel.addEventListener("click", event => event.stopPropagation());
-    for (const run of visibleRuns) {
+    for (const run of visible) {
         const card = document.createElement("article");
         card.className = `resident-work-run ${run.status}`;
         const heading = document.createElement("strong");
@@ -518,13 +497,13 @@ function appendResidentWorkRunControls(residentItem, resident) {
         }
         const actions = document.createElement("div");
         actions.className = "resident-work-run-actions";
-        const cardBusy = workRunControlInFlight.has(resident.id);
+        const busy = workRunControlInFlight.has(resident.id);
         const addButton = (action, label, title) => {
             const button = document.createElement("button");
             button.type = "button";
             button.textContent = label;
             button.title = title;
-            button.disabled = cardBusy;
+            button.disabled = busy;
             button.addEventListener("click", event => {
                 event.stopPropagation();
                 void controlResidentWorkRun(resident.id, run, action);
@@ -538,7 +517,7 @@ function appendResidentWorkRunControls(residentItem, resident) {
             interject.title = run.status === "paused"
                 ? "Queue guidance for the next slice after this run is resumed."
                 : "Deliver guidance at the next bounded-slice boundary.";
-            interject.disabled = cardBusy;
+            interject.disabled = busy;
             interject.addEventListener("click", event => {
                 event.stopPropagation();
                 void interjectResidentWorkRun(resident.id, run);
@@ -565,7 +544,7 @@ function appendResidentWorkRunControls(residentItem, resident) {
                     button.type = "button";
                     button.textContent = label;
                     button.title = ownerPaused ? title : "Pause the resident before reviewing this structural recovery hold.";
-                    button.disabled = cardBusy || !ownerPaused;
+                    button.disabled = busy || !ownerPaused;
                     button.addEventListener("click", event => {
                         event.stopPropagation();
                         void reconcileResidentWorkRunRecovery(resident.id, run, decision);
@@ -585,45 +564,6 @@ function appendResidentWorkRunControls(residentItem, resident) {
     }
     wrapper.appendChild(panel);
     residentItem.appendChild(wrapper);
-}
-
-async function startResidentWorkRun(residentId) {
-    if (workRunControlInFlight.has(residentId)) return;
-    const objective = window.prompt(
-        "What should this resident work on? House will run it as a durable background job for up to six hours, in resumable slices (up to 30 minutes each):",
-        "",
-    );
-    if (typeof objective !== "string" || !objective.trim()) return;
-    if (objective.trim().length > 6000) {
-        window.alert("The work objective must be 6000 characters or fewer.");
-        return;
-    }
-    workRunControlInFlight.add(residentId);
-    renderResidentList();
-    try {
-        const response = await apiFetch(
-            `${API_BASE_URL}/residents/${encodeURIComponent(residentId)}/work-runs`,
-            {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    objective: objective.trim(),
-                    max_duration_ms: 6 * 60 * 60 * 1000,
-                    slice_timeout_ms: 30 * 60 * 1000,
-                }),
-            },
-        );
-        const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.error || "Could not start long-running work");
-        await Promise.all([refreshResidentWorkRuns(residentId), refreshResidentLifecycles()]);
-        residentWorkRunsOpen.add(residentId);
-        window.alert("Long-running work queued. House will continue it in bounded, durable slices; closing this page will not cancel the run.");
-    } catch (error) {
-        window.alert(`Could not start long-running work: ${error.message}`);
-    } finally {
-        workRunControlInFlight.delete(residentId);
-        renderResidentList();
-    }
 }
 
 async function controlResidentWorkRun(residentId, run, action) {

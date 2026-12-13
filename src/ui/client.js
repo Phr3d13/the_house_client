@@ -465,7 +465,6 @@ function appendResidentWorkRunControls(residentItem, resident) {
     panel.hidden = !open;
     panel.setAttribute("aria-label", "Long-running work runs");
     panel.addEventListener("click", event => event.stopPropagation());
-    appendLegacyProviderBatchReview(panel, resident.id, providerOutcomes);
     for (const run of visible) {
         const card = document.createElement("article");
         card.className = `resident-work-run ${run.status}`;
@@ -739,6 +738,7 @@ function appendResidentWorkRecoveryControls(residentItem, resident) {
     panel.hidden = !residentWorkRecoveryOpen.has(resident.id);
     panel.setAttribute("aria-label", "Interrupted work details");
     panel.addEventListener("click", event => event.stopPropagation());
+    appendLegacyProviderBatchReview(panel, resident.id, providerOutcomes);
 
     for (const record of records) {
         const classification = classifyResidentRecoveryRecord(record);

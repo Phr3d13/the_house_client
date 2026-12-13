@@ -18,4 +18,7 @@ test('standalone client controls blocked long-running work through the original 
   assert.match(client, /controlResidentWorkRun/);
   assert.match(client, /blocked_uncertain/);
   assert.match(client, /Resume the original work run/);
+  assert.match(client, /recovery_requires_owner_attestation/);
+  assert.match(client, /reconcileResidentWorkRunRecovery/);
+  assert.match(client, /work-runs.*recovery/);
 });

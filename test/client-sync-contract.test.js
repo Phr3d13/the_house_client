@@ -77,7 +77,8 @@ test('Markdown underscore emphasis does not consume underscores inside capabilit
   assert.equal('_italic text_'.replace(emphasis, '<em>$1</em>'), '<em>italic text</em>');
 });
 test('authenticated House SSE streams assistant deltas, tool status, and turn lifecycle', () => {
-  assert.match(client, /new EventSource\(.*\/api\/v1\/events/);
+  assert.match(client, /const eventUrl = savedCursor && \/\^\\d\+\$\/\.test\(savedCursor\)[\s\S]*?: "\/api\/v1\/events"/);
+  assert.match(client, /new EventSource\(eventUrl,\s*\{\s*withCredentials: true\s*\}\)/);
   for (const event of ['resident.lifecycle.changed', 'turn.started', 'turn.progress', 'tool.call.status', 'assistant.content.delta', 'turn.completed', 'turn.failed', 'turn.cancelled', 'turn.uncertain']) {
     assert.ok(client.includes(event), `missing House event listener: ${event}`);
   }

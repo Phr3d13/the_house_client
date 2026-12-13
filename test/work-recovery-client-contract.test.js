@@ -43,3 +43,11 @@ test('standalone recovery badge excludes provider outcomes already shown inside 
   assert.match(client, /records\.filter\(record =>[\s\S]*standaloneProviderOutcomes\.length/);
   assert.match(client, /for \(const providerRecovery of standaloneProviderOutcomes\)/);
 });
+
+
+test('standalone client fingerprints and versions the imported recovery helper module', async () => {
+  const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(server, /path\.join\(__dirname, 'src\/ui\/work-recovery-counts\.js'\)/);
+  assert.match(server, /relativePath === 'src\/ui\/client\.js'[\s\S]*work-recovery-counts\.js\?v=/);
+  assert.match(client, /from "\.\/work-recovery-counts\.js"/);
+});

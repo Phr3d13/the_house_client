@@ -67,6 +67,7 @@ async function getClientVersion() {
   const files = [
     path.join(__dirname, 'index.html'),
     path.join(__dirname, 'src/ui/client.js'),
+    path.join(__dirname, 'src/ui/work-recovery-counts.js'),
   ];
   const hash = createHash('sha256');
   for (const file of files) {
@@ -223,6 +224,10 @@ const server = http.createServer(async (req, res) => {
         .replace('<head>', `<head>\n    <meta name="house-client-version" content="${version}">`)
         .replace('src="/src/ui/client.js"', `src="/src/ui/client.js?v=${version}"`);
       data = Buffer.from(html);
+    } else if (relativePath === 'src/ui/client.js') {
+      const version = await getClientVersion();
+      data = Buffer.from(data.toString('utf8')
+        .replace('from "./work-recovery-counts.js"', `from "./work-recovery-counts.js?v=${version}"`));
     }
     res.writeHead(200, {
       'Content-Type': contentType,

@@ -5,6 +5,11 @@ import { getStandaloneProviderOutcomes } from '../src/ui/work-recovery-counts.js
 
 const client = await readFile(new URL('../src/ui/client.js', import.meta.url), 'utf8');
 
+test('standalone client reads the same server-owned actionable recovery queue', () => {
+  assert.match(client, /\/residents\/\$\{encodeURIComponent\(residentId\)\}\/work-recovery/);
+  assert.match(client, /cache: "no-store"/);
+});
+
 test('standalone client exposes provider reconciliation and durable interrupted-work evidence', () => {
   assert.match(client, /appendProviderRecoveryCard/);
   assert.match(client, /runtime-recovery\/reconcile/);

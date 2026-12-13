@@ -201,6 +201,19 @@ test('standalone client does not display stale autonomy phases when autonomy is 
   );
 });
 
+test('standalone client keeps resident-chosen rest visible even with autonomy disabled', () => {
+  assert.match(client, /if \(state\.rest_kind === "resident_choice"\) return "Resident resting"/);
+  assert.ok(
+    client.indexOf('if (state.live_turn_status && liveLabels[state.live_turn_status])') <
+    client.indexOf('if (state.rest_kind === "resident_choice") return "Resident resting"'),
+  );
+  assert.ok(
+    client.indexOf('if (state.rest_kind === "resident_choice") return "Resident resting"') <
+    client.indexOf('if (state.enabled !== true) return "Autonomy disabled"'),
+  );
+  assert.match(client, /if \(type === "turn.completed"\) \{[\s\S]*?void refreshResidentLifecycles\(\);/);
+});
+
 
 test('client tucks interrupted work behind an accessible neutral control', () => {
   assert.match(client, /classifyResidentRecoveryRecord/);

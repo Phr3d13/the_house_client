@@ -1040,7 +1040,7 @@ async function syncConversationState() {
  * Raw HTML is always treated as text; links are limited to http(s) and mailto.
  */
 function appendInlineMarkdown(parent, source) {
-    const pattern = /`([^`\n]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+|\/api\/v1\/diagnostics\/traces\/[0-9a-f-]{36}\/export)\)|(\*\*|__)(.+?)\4|~~(.+?)~~|(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!_)_([^_\n]+)_(?!_)/g;
+    const pattern = /`([^`\n]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+|\/api\/v1\/diagnostics\/traces\/[0-9a-f-]{36}\/export)\)|(\*\*|__)(.+?)\4|~~(.+?)~~|(?<!\*)\*([^*\n]+)\*(?!\*)|(?<![\w])_([^_\n]+)_(?![\w])/g;
     let cursor = 0;
     let match;
     while ((match = pattern.exec(source))) {
@@ -1268,13 +1268,33 @@ function renderConversationMessages(messages, toolCalls = []) {
 
 function renderToolCallNotice(call) {
     if (!call || typeof call.call_id !== "string" || typeof call.turn_id !== "string") return;
+
+    // Reuse the live turn's notice when that stream already owns this call.
+    const liveStream = liveTurnStreams.get(call.turn_id);
+    const liveNotice = liveStream?.toolNotices?.find(item => item.callId === call.call_id);
+    if (liveNotice) {
+        liveNotice.capability = call.capability || liveNotice.capability;
+        liveNotice.status = call.status || liveNotice.status;
+        liveNotice.displayTarget = call.display_target || liveNotice.displayTarget || "";
+        renderLiveStream(liveStream);
+        for (const duplicate of chatContainer.querySelectorAll(".tool-use-notice")) {
+            if (duplicate.dataset.toolCallId === call.call_id &&
+                !duplicate.classList.contains("live-tool-notice")) duplicate.remove();
+        }
+        return;
+    }
+
     const existing = [...chatContainer.querySelectorAll(".tool-use-notice")]
-        .find(element => element.dataset.toolCallId === call.call_id);
+        .find(element => element.dataset.toolCallId === call.call_id &&
+            !element.classList.contains("live-tool-notice"));
     const notice = existing || document.createElement("div");
     notice.className = "message system tool-use-notice";
     notice.dataset.toolCallId = call.call_id;
     notice.dataset.toolTurnId = call.turn_id;
     const capability = String(call.capability || "unknown capability");
+    const target = typeof call.display_target === "string" && call.display_target.trim()
+        ? call.display_target.trim()
+        : "";
     const labels = {
         awaiting_approval: `Jarvis requested ${capability}; waiting for approval.`,
         requested: `Jarvis requested ${capability}.`,
@@ -1284,17 +1304,24 @@ function renderToolCallNotice(call) {
         not_executed: `Jarvis did not execute ${capability}.`,
         uncertain: `Jarvis used ${capability}; the outcome is uncertain.`,
     };
-    notice.textContent = labels[call.status] || `Jarvis requested ${capability}; status: ${String(call.status || "unknown")}.`;
+    const summary = labels[call.status] || `Jarvis requested ${capability}; status: ${String(call.status || "unknown")}.`;
+    notice.textContent = target ? `${summary} · ${target}` : summary;
     notice.title = call.error ? String(call.error) : `House tool record · ${call.status || "unknown"}`;
-    if (existing) return;
 
+    // No anchor means no transcript position. Wait until the originating
+    // prompt is rendered rather than appending a misleading notice at bottom.
     const userMessage = [...chatContainer.querySelectorAll(".message[data-message-id]")]
         .find(element => element.dataset.messageId === call.user_message_id);
+    if (!userMessage) {
+        notice.remove();
+        return;
+    }
+
     const priorNotices = [...chatContainer.querySelectorAll(".tool-use-notice")]
-        .filter(element => element.dataset.toolTurnId === call.turn_id);
+        .filter(element => element !== notice &&
+            element.dataset.toolTurnId === call.turn_id);
     if (priorNotices.length) priorNotices.at(-1).after(notice);
-    else if (userMessage) userMessage.after(notice);
-    else chatContainer.appendChild(notice);
+    else userMessage.after(notice);
 }
 
 function updateTurnControls() {
@@ -1805,9 +1832,16 @@ function renderLiveStream(stream) {
         if (stream.userMessageId) message.dataset.streamUserMessageId = stream.userMessageId;
         message.title = stream.error || "";
         message.className = item.kind === "tool"
-            ? "message system live-tool-notice"
+            ? "message system tool-use-notice live-tool-notice"
             : "message assistant live-stream-message";
         message.dataset.streamTurnId = stream.turnId;
+        if (item.kind === "tool") {
+            message.dataset.toolCallId = item.notice.callId;
+            message.dataset.toolTurnId = stream.turnId;
+        } else {
+            delete message.dataset.toolCallId;
+            delete message.dataset.toolTurnId;
+        }
         const content = message.querySelector(".message-content");
         const status = message.querySelector(".live-message-status");
         if (item.kind === "tool") {
@@ -1844,15 +1878,12 @@ function renderLiveStream(stream) {
             nextUserMessage = nextUserMessage.nextElementSibling;
         }
         for (const element of stream.elements) chatContainer.insertBefore(element, nextUserMessage);
-    } else if (stream.userMessageId &&
-        ["failed", "interrupted", "cancelled"].includes(stream.terminalStatus)) {
-        // A restored partial turn may outlive the 100-message history window.
-        // If its originating user message is not in this snapshot, appending
-        // it here would make an old failed response look like a new reply.
-        for (const element of stream.elements) element.remove();
     } else {
+        // A tool/content event may arrive after reconnect before the browser
+        // has reloaded the missed turn.started event. Keep it detached until
+        // the canonical prompt is available; renderMessage will retry placement.
         for (const element of stream.elements) {
-            if (!element.isConnected || element.parentElement !== chatContainer) chatContainer.appendChild(element);
+            if (element.parentElement === chatContainer) element.remove();
         }
     }
     scrollToBottom();
@@ -2137,27 +2168,36 @@ function connectHouseEventStream() {
                 not_executed: "Tool was not executed…",
                 uncertain: "Tool outcome uncertain…",
             })[status] || "Working…";
-            // Show one compact notice per actual tool call, once its outcome is
-            // known. Later status events update the same notice by call ID.
-            if (["succeeded", "failed", "not_executed", "uncertain"].includes(status)) {
-                const callId = String(payload.data?.call_id || payload.data?.tool_call_id || payload.data?.capability || "unknown");
-                const notices = stream.toolNotices || (stream.toolNotices = []);
-                let notice = notices.find(item => item.callId === callId);
-                if (!notice) {
-                    notice = {
-                        callId,
-                        capability: payload.data?.capability || "unknown capability",
-                        afterSegmentIndex: Math.max(0, (stream.segments?.length || 1) - 1),
-                        status,
-                    };
-                    notices.push(notice);
-                } else {
-                    notice.status = status;
-                    notice.capability = payload.data?.capability || notice.capability;
-                }
+            // Keep one visible notice per tool call and update it as the call
+            // moves through request, approval, execution, and final outcome.
+            const capability = payload.data?.capability || "unknown capability";
+            const rawTarget = payload.data?.display_target || payload.data?.arguments?.path ||
+                payload.data?.arguments?.directory || payload.data?.arguments?.relative_path ||
+                payload.data?.arguments?.query || "";
+            const target = typeof rawTarget === "string" ? rawTarget.trim().slice(0, 180) : "";
+            const callId = String(payload.data?.call_id || payload.data?.tool_call_id || `missing-call-id:${capability}`);
+            const notices = stream.toolNotices || (stream.toolNotices = []);
+            let notice = notices.find(item => item.callId === callId);
+            if (!notice) {
+                notice = {
+                    callId,
+                    capability,
+                    displayTarget: target,
+                    afterSegmentIndex: Math.max(0, (stream.segments?.length || 1) - 1),
+                    status,
+                };
+                notices.push(notice);
+            } else {
+                notice.status = status;
+                notice.capability = capability || notice.capability;
+                notice.displayTarget = target || notice.displayTarget;
             }
-            // Defer the split until assistant text resumes. Multiple tool status
-            // events for one or more calls therefore create only one boundary.
+            for (const duplicate of chatContainer.querySelectorAll(".tool-use-notice")) {
+                if (duplicate.dataset.toolCallId === callId &&
+                    !duplicate.classList.contains("live-tool-notice")) duplicate.remove();
+            }
+            // Multiple status updates for one tool call share the same notice
+            // and one assistant/tool boundary.
             if (stream.segments?.at(-1)) stream.pendingSegmentBreak = true;
             renderLiveStream(stream);
         }

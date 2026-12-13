@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { getStandaloneProviderOutcomes } from '../src/ui/work-recovery-counts.js';
 
 const client = await readFile(new URL('../src/ui/client.js', import.meta.url), 'utf8');
 
@@ -21,4 +22,24 @@ test('standalone client controls blocked long-running work through the original 
   assert.match(client, /recovery_requires_owner_attestation/);
   assert.match(client, /reconcileResidentWorkRunRecovery/);
   assert.match(client, /work-runs.*recovery/);
+});
+
+
+test('standalone recovery badge excludes provider outcomes already shown inside checkpoint cards', () => {
+  const records = [
+    { turn: { id: 'turn-a' } },
+    { turn: { id: 'turn-b' } },
+  ];
+  const providerOutcomes = [
+    { turn_id: 'turn-a' },
+    { turn_id: 'turn-c' },
+  ];
+
+  assert.deepEqual(
+    getStandaloneProviderOutcomes(records, providerOutcomes).map(outcome => outcome.turn_id),
+    ['turn-c'],
+  );
+  assert.match(client, /records\.length \+ standaloneProviderOutcomes\.length/);
+  assert.match(client, /records\.filter\(record =>[\s\S]*standaloneProviderOutcomes\.length/);
+  assert.match(client, /for \(const providerRecovery of standaloneProviderOutcomes\)/);
 });

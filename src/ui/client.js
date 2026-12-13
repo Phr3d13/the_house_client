@@ -1,3 +1,5 @@
+import { getStandaloneProviderOutcomes } from "./work-recovery-counts.js";
+
 /**
  * The House Client
  * Chat and work interface for existing House residents
@@ -678,7 +680,8 @@ function appendResidentWorkRecoveryControls(residentItem, resident) {
     const recovery = residentWorkRecoveryStates.get(resident.id);
     const records = recovery?.items || [];
     const providerOutcomes = recovery?.provider_outcomes || [];
-    const itemCount = records.length + providerOutcomes.length;
+    const standaloneProviderOutcomes = getStandaloneProviderOutcomes(records, providerOutcomes);
+    const itemCount = records.length + standaloneProviderOutcomes.length;
     if (!itemCount) {
         residentWorkRecoveryOpen.delete(resident.id);
         return;
@@ -686,7 +689,7 @@ function appendResidentWorkRecoveryControls(residentItem, resident) {
 
     const attentionCount = records.filter(record =>
         classifyResidentRecoveryRecord(record).key !== "preserved"
-    ).length + providerOutcomes.length;
+    ).length + standaloneProviderOutcomes.length;
     const panelId = `resident-work-recovery-${resident.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
     const wrapper = document.createElement("div");
     wrapper.className = "resident-work-recovery";
@@ -842,8 +845,7 @@ function appendResidentWorkRecoveryControls(residentItem, resident) {
         panel.appendChild(card);
     }
 
-    for (const providerRecovery of providerOutcomes) {
-        if (records.some(record => record.turn?.id === providerRecovery.turn_id)) continue;
+    for (const providerRecovery of standaloneProviderOutcomes) {
         appendProviderRecoveryCard(panel, resident.id, providerRecovery);
     }
     wrapper.appendChild(panel);
@@ -856,6 +858,10 @@ function appendProviderRecoveryCard(container,residentId,recovery) {
     const title=document.createElement("strong");
     title.textContent="Provider operation · owner review required";
     card.appendChild(title);
+    const turnId=document.createElement("div");
+    turnId.className="resident-work-recovery-meta";
+    turnId.textContent=`House turn ${String(recovery.turn_id || "unknown").slice(0,8)}`;
+    card.appendChild(turnId);
     const explanation=document.createElement("div");
     explanation.className="resident-work-recovery-meta";
     explanation.textContent="House stopped consuming the stream, but cannot ask Ollama to prove that backend generation ended.";

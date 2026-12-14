@@ -45,9 +45,10 @@ test('standalone client exposes startup listener, TLS, upstream, and origin cont
 
 test('loopback can bootstrap client settings when House Core is unreachable; remote settings still require an owner session', () => {
   assert.match(server, /function isLoopbackClientRequest\(req\)/);
-  assert.match(server, /function hasClientHouseSessionCookie\\(req\\)/);
-  assert.match(server, /hasSessionCookie && houseSessionRole !== 'owner'/);
-  assert.ok(server.includes("if ((loopbackRequest && houseSessionRole === 'user') ||"));
+  assert.match(server, /function hasClientHouseSessionCookie\(req\)/);
+  assert.ok(server.includes("const hasSessionCookie = hasClientHouseSessionCookie(req);"));
+  assert.ok(server.includes("if ((loopbackRequest && (houseSessionRole === 'user' ||"));
+  assert.ok(server.includes("(hasSessionCookie && houseSessionRole !== 'owner'))) ||"));
   assert.ok(server.includes("(!loopbackRequest && houseSessionRole !== 'owner'))"));
   assert.match(client, /function isLoopbackClientPage\(\)/);
   assert.match(client, /currentAccessRole === null && isLoopbackClientPage\(\)/);

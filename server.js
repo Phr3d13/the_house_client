@@ -106,6 +106,8 @@ function proxyApiRequest(req, res) {
   }
 
   const headers = { ...req.headers };
+  // Keep the browser's authenticated House session when proxying API requests.
+  if (req.headers.cookie) headers.cookie = req.headers.cookie;
   for (const name of ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']) {
     delete headers[name];
   }
@@ -127,6 +129,10 @@ function proxyApiRequest(req, res) {
     headers,
   }, upstreamResponse => {
     const responseHeaders = { ...upstreamResponse.headers };
+    // Preserve every upstream Set-Cookie value so the browser can maintain its session.
+    if (upstreamResponse.headers['set-cookie']) {
+      responseHeaders['set-cookie'] = upstreamResponse.headers['set-cookie'];
+    }
     delete responseHeaders.connection;
     res.writeHead(upstreamResponse.statusCode || 502, responseHeaders);
     upstreamResponse.pipe(res);

@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const html = await readFile(path.join(root, 'index.html'), 'utf8');
+const client = await readFile(path.join(root, 'src/ui/client.js'), 'utf8');
+const server = await readFile(path.join(root, 'server.js'), 'utf8');
+
+test('standalone client accepts the separate human user key and role-bound session', () => {
+  assert.match(client, /apiKey\.startsWith\("house_user_"\)/);
+  assert.match(client, /\/api\/auth\/user\/login/);
+  assert.match(client, /setAccessRole\(session\.data\.role\)/);
+});
+
+test('standalone client remains a chat interface without owner account administration', () => {
+  for (const id of ['manageUsersBtn', 'manageUsersModal', 'houseSettingsBtn', 'toolProposalsBtn']) {
+    assert.doesNotMatch(html, new RegExp('id=["\\x27]' + id + '["\\x27]'));
+  }
+  assert.doesNotMatch(client, /function openHouseUserManagement\b/);
+});
+
+test('standalone client supports multiple threads and mixed group conversations', () => {
+  assert.match(client, /houseConversationThreadSelect/);
+  assert.match(client, /async function createConversationThread\(\)/);
+  assert.match(client, /async function openNewGroupConversation\(\)/);
+  assert.match(client, /async function openConversationInvitations\(\)/);
+  assert.match(client, /target_resident_id: conversationTargetSelect\?\.value \|\| selectedResidentId/);
+  assert.match(client, /conversations\.find\(item => item\.id === activeConversationId\)/);
+  assert.match(client, /conversation\.unread_count/);
+});
+
+test('user mode skips owner-only recovery, resource telemetry, and approval polling', () => {
+  assert.match(client, /if \(currentAccessRole !== "user"\) await syncRuntimeRecovery\(residentId\)/);
+  assert.match(client, /if \(currentAccessRole === "owner"\) \{[\s\S]*?pollToolApprovalQueue/);
+  assert.match(client, /if \(currentAccessRole === "user"\) return;[\s\S]{0,100}startHostResourceStatusWatch/);
+});
+
+test('standalone proxy continues forwarding same-origin authentication cookies', () => {
+  assert.match(server, /pathname\.startsWith\('\/api\/'\)/);
+  assert.match(server, /set-cookie/i);
+});

@@ -13,6 +13,11 @@ let ownerLoginInProgress = null;
 let resolveOwnerLogin = null;
 let currentAccessRole = null;
 
+function isLoopbackClientPage() {
+    const hostname = window.location.hostname.toLowerCase();
+    return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(hostname);
+}
+
 function setAccessRole(role) {
     currentAccessRole = role === "user" ? "user" : "owner";
     document.body.dataset.accessRole = currentAccessRole;
@@ -3931,6 +3936,11 @@ async function init() {
         const session = sessionResponse.ok ? await sessionResponse.json() : null;
         if (session?.data?.authenticated) setAccessRole(session.data.role);
     } catch {}
+    // Local bootstrap is available only from loopback when no House session
+    // could be established. Remote settings access remains owner-session gated.
+    if (currentAccessRole === null && isLoopbackClientPage() && clientSettingsBtn) {
+        clientSettingsBtn.hidden = false;
+    }
     await fetchResidents();
 
     // House owns resident administration. This client only selects residents

@@ -236,6 +236,13 @@ export function loadClientConfiguration(options = {}) {
       legacyUpdates[key] = key === 'CLIENT_PORT' ? Number(environmentValue) : String(environmentValue);
     }
   }
+  // Older launch commands may have used Node's generic extra-CA variable.
+  // Persist it as the client-specific upstream CA path so the proxy keeps
+  // trusting House after the environment prefix is removed.
+  if (env.NODE_EXTRA_CA_CERTS && !legacyUpdates.HOUSE_API_CA_FILE &&
+      String(storedSettings.HOUSE_API_CA_FILE ?? '') === String(CLIENT_NETWORK_DEFAULTS.HOUSE_API_CA_FILE)) {
+    legacyUpdates.HOUSE_API_CA_FILE = String(env.NODE_EXTRA_CA_CERTS);
+  }
   const defaultTlsValue = String(CLIENT_NETWORK_DEFAULTS.CLIENT_TLS_ENABLED);
   if (env.CLIENT_TLS_ENABLED !== undefined && env.CLIENT_TLS_ENABLED !== '' &&
       String(storedSettings.CLIENT_TLS_ENABLED ?? defaultTlsValue).toLowerCase() === defaultTlsValue) {

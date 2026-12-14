@@ -117,6 +117,11 @@ test('conversation UI restores canonical messages and durable partial-turn check
   assert.match(client, /window\.setInterval\(syncConversationState, 15_000\)/);
 });
 
+test('live responses are static and already-placed stream bubbles are never moved per delta', () => {
+  assert.doesNotMatch(html, /@keyframes\\s+house-soft-arrive|animation\\s*:/);
+  assert.match(client, /while \\(cursor && cursor !== nextUserMessage && cursor !== element\\) \\{\\s*cursor = cursor\\.nextElementSibling;\\s*\\}/);
+});
+
 test('live turn output is anchored to its canonical user message', () => {
   assert.match(client, /if \(payload\.data\?\.user_message\) \{[\s\S]*?renderMessage\(payload\.data\.user_message\);[\s\S]*?\}/);
   assert.match(client, /userMessageId: payload\.data\?\.user_message\?\.id \|\| payload\.user_message_id/);

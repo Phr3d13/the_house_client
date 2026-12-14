@@ -362,3 +362,15 @@ test('optimistic message bubbles hydrate persisted image attachments', () => {
   assert.ok(helper.includes('renderedIds.has(attachment.id)'), 'repeated snapshots must not duplicate images');
   assert.ok(helper.includes('image.src = attachmentUrl'));
 });
+
+test('uncertain turn events clear the Stop control and explain owner recovery', () => {
+  const start = client.indexOf('source.addEventListener("turn.uncertain"');
+  const end = client.indexOf('for (const type of ["turn.completed", "turn.failed", "turn.cancelled"])', start);
+  const handler = client.slice(start, end);
+  assert.ok(handler.includes("activeTurnId = null;"));
+  assert.ok(handler.includes("activeTurnOutcomeUncertain = false;"));
+  assert.ok(handler.includes("setResidentThinking(false);"));
+  assert.ok(client.includes("Admin → Recovery"));
+  assert.ok(!handler.includes("activeTurnOutcomeUncertain = true;"),
+    "provider uncertainty belongs in recovery state, not the active-turn control");
+});

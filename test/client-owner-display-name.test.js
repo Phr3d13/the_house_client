@@ -10,7 +10,7 @@ test('standalone client loads the configured House owner display name', () => {
   assert.match(client, /apiFetch\(\x60\$\{API_BASE_URL\}\/settings\x60, \{ cache: "no-store" \}\)/);
   assert.match(client, /ownerDisplayName = typeof configuredName === "string" && configuredName\.trim\(\)[\s\S]*?\? configuredName\.trim\(\)[\s\S]*?:\s*"Owner"/);
   assert.match(client, /if \(currentAccessRole === "owner"\) await loadOwnerDisplayName\(\);/);
-  assert.match(client, /void loadOwnerDisplayName\(\);/);
+  assert.match(client, /await loadOwnerDisplayName\(\);/);
   assert.match(client, /speaker\.textContent = ownerDisplayName;/);
   assert.doesNotMatch(client, /getElementById\("ownerDisplayName"\)/);
 });

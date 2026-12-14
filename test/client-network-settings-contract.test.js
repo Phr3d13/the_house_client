@@ -12,7 +12,7 @@ test('standalone client persists startup network settings outside browser storag
   assert.match(config, /\.config.*the-house.*client\.env/);
   assert.match(config, /chmodSync\(directoryPath, 0o700\)/);
   assert.match(config, /secureFile\(settingsPath\)/);
-  assert.match(client, /fetch\("\/api\/client\/settings"/);
+  assert.match(client, /apiFetch\("\/api\/client\/settings"/);
   assert.doesNotMatch(client, /localStorage\.(?:getItem|setItem).*CLIENT_/);
 });
 
@@ -22,6 +22,7 @@ test('standalone listener settings endpoint verifies the House owner session', (
   assert.match(server, /session\?\.data\?\.authenticated === true &&/);
   assert.match(server, /session\?\.data\?\.role === 'owner'/);
   assert.match(server, /rewriteClientSessionCookiesForHouse\(req\.headers\.cookie/);
+  assert.match(server, /parsed\.host\.toLowerCase\(\) === requestHost\.toLowerCase\(\)/);
   assert.match(server, /restart_required: true/);
   assert.ok(server.indexOf("pathname === '/api/client/settings'") < server.indexOf("pathname.startsWith('/api/')"),
     'the local settings endpoint must be handled before the generic House API proxy');

@@ -63,6 +63,16 @@ test('standalone client supports multiple threads and mixed group conversations'
   assert.match(client, /conversation\.unread_count/);
 });
 
+test('human user sessions apply the active palette without receiving owner proposal controls', () => {
+  const loaderStart = client.indexOf('async function loadResidentVisualIdentity(');
+  const loaderEnd = client.indexOf('function renderPaletteReviewCard(', loaderStart);
+  const loader = client.slice(loaderStart, loaderEnd);
+  assert.match(loader, /if \\(!residentId\\) return;/);
+  assert.match(loader, /applyResidentPalette\\(identity\\.active_palette\\)/);
+  assert.match(loader, /currentAccessRole === \\"user\\" \\? \\[\\] :/);
+  assert.doesNotMatch(loader, /if \\(currentAccessRole === \\"user\\"\\) return/);
+  assert.doesNotMatch(client, /if \\(currentAccessRole !== \\"user\\"\\) await loadResidentVisualIdentity/);
+});
 test('user mode skips owner-only recovery, resource telemetry, and approval polling', () => {
   assert.match(client, /if \(currentAccessRole !== "user"\) await syncRuntimeRecovery\(residentId\)/);
   assert.match(client, /if \(currentAccessRole === "owner"\) \{[\s\S]*?pollToolApprovalQueue/);

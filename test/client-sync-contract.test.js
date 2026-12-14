@@ -301,3 +301,11 @@ test('live response rendering batches updates and preserves unchanged message no
   assert.match(client, /const alreadyInOrder = stream\.elements\.every/);
   assert.match(client, /window\.cancelAnimationFrame\(stream\.renderFrame\)/);
 });
+
+test('standalone message history does not depend on the admin-only owner display name input', () => {
+  assert.doesNotMatch(html, /id=["']ownerDisplayName["']/);
+  const renderer = client.match(/function renderMessage\(message\) \{[\s\S]*?\n\}/)?.[0] || '';
+  assert.match(renderer, /const ownerDisplayName = document\.getElementById\("ownerDisplayName"\)\?\.value\?\.trim\(\) \|\| "User"/);
+  assert.match(renderer, /speaker\.textContent = ownerDisplayName;/);
+  assert.doesNotMatch(renderer, /speaker\.textContent = ownerDisplayName\s*\|\|/);
+});

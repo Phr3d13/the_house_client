@@ -119,6 +119,7 @@ async function getClientVersion() {
     path.join(__dirname, 'src/ui/client.js'),
     path.join(__dirname, 'src/ui/work-recovery-counts.js'),
     path.join(__dirname, 'src/ui/host-resource-status.js'),
+    path.join(__dirname, 'src/ui/human-interaction-lease.js'),
   ];
   const hash = createHash('sha256');
   for (const file of files) {
@@ -454,7 +455,8 @@ const requestHandler = async (req, res) => {
       const version = await getClientVersion();
       data = Buffer.from(data.toString('utf8')
         .replace('from "./work-recovery-counts.js"', `from "./work-recovery-counts.js?v=${version}"`)
-        .replace('from "./host-resource-status.js"', `from "./host-resource-status.js?v=${version}"`));
+        .replace('from "./host-resource-status.js"', `from "./host-resource-status.js?v=${version}"`)
+        .replace('from "./human-interaction-lease.js"', `from "./human-interaction-lease.js?v=${version}"`));
     }
     res.writeHead(200, {
       'Content-Type': contentType,

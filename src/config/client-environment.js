@@ -94,7 +94,8 @@ function validateClientNetworkSettings(settings) {
     let origin;
     try { origin = new URL(value); }
     catch { throw new TypeError('Invalid allowed browser origin: ' + value); }
-    if (origin.origin !== value || origin.port !== String(settings.CLIENT_PORT) ||
+    const originPort = Number(origin.port || (origin.protocol === 'https:' ? 443 : 80));
+    if (origin.origin !== value || originPort !== settings.CLIENT_PORT ||
         !['http:', 'https:'].includes(origin.protocol) ||
         (settings.CLIENT_TLS_ENABLED && origin.protocol !== 'https:')) {
       throw new TypeError('Allowed origin must be an exact origin on port ' + settings.CLIENT_PORT +

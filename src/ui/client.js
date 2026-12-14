@@ -1876,8 +1876,7 @@ async function loadResidentVisualIdentity(residentId, revision = residentSelecti
         if (revision !== residentSelectionRevision || residentId !== selectedResidentId || !result.success) return;
         const identity = result.data || {};
         applyResidentPalette(identity.active_palette);
-        const pending = currentAccessRole === "user" ? []
-            : (identity.proposals || []).filter(item => item.status === "pending");
+        const pending = (identity.proposals || []).filter(item => item.status === "pending");
         const pendingIds = new Set(pending.map(item => item.id));
         for (const old of chatContainer.querySelectorAll(".palette-review-card")) {
             if (!pendingIds.has(old.dataset.proposalId)) old.remove();

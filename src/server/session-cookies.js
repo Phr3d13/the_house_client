@@ -46,7 +46,7 @@ export function rewriteClientSessionCookiesForHouse(cookieHeader) {
  * standalone client origin. Attributes (HttpOnly, SameSite, Path, Secure,
  * Max-Age) are preserved exactly as supplied by House.
  */
-export function namespaceHouseSessionCookiesForClient(setCookieHeaders) {
+export function namespaceHouseSessionCookiesForClient(setCookieHeaders, secure = false) {
   const headers = Array.isArray(setCookieHeaders)
     ? setCookieHeaders
     : typeof setCookieHeaders === 'string' ? [setCookieHeaders] : [];
@@ -57,6 +57,8 @@ export function namespaceHouseSessionCookiesForClient(setCookieHeaders) {
     if (separator <= 0) return header;
     const name = header.slice(0, separator).trim();
     const clientName = HOUSE_SESSION_COOKIE_NAMES[name];
-    return clientName ? `${clientName}${header.slice(separator)}` : header;
+    let rewritten = clientName ? `${clientName}${header.slice(separator)}` : header;
+    if (secure && !/;\\s*secure(?:;|$)/i.test(rewritten)) rewritten += '; Secure';
+    return rewritten;
   });
 }

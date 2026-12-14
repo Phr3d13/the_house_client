@@ -306,6 +306,13 @@ async function readClientSettingsBody(req) {
   }
 }
 
+function isLoopbackClientRequest(req) {
+  const address = typeof req.socket?.remoteAddress === 'string'
+    ? req.socket.remoteAddress.toLowerCase().replace(/^::ffff:/, '')
+    : '';
+  return address === '::1' || address === '127.0.0.1' || address.startsWith('127.');
+}
+
 async function handleClientSettingsRequest(req, res) {
   if (!['GET', 'PATCH'].includes(req.method)) {
     sendClientSettingsJson(res, 405, { success: false, error: 'Method not allowed' });
@@ -315,10 +322,13 @@ async function handleClientSettingsRequest(req, res) {
     sendClientSettingsJson(res, 403, { success: false, error: 'Client origin is not allowed' });
     return;
   }
-  if (!(await verifyHouseOwnerSession(req))) {
+  // Loopback-only bootstrap lets the local operator correct HOUSE_API_URL
+  // or TLS configuration even when House Core is not currently reachable.
+  // Every non-loopback settings request still requires a verified House owner.
+  if (!isLoopbackClientRequest(req) && !(await verifyHouseOwnerSession(req))) {
     sendClientSettingsJson(res, 403, {
       success: false,
-      error: 'Standalone client settings require an authenticated House owner session.',
+      error: 'Remote standalone client settings require an authenticated House owner session.',
     });
     return;
   }

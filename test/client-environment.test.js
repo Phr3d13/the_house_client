@@ -23,6 +23,7 @@ test('creates private standalone client settings and preserves defaults across r
     CLIENT_HOST: '0.0.0.0',
     CLIENT_PORT: 9443,
     HOUSE_API_URL: 'https://archlinux:8000',
+    HOUSE_API_CA_FILE: '/home/test/.config/the-house/tls/ca-cert.pem',
     CLIENT_TLS_ENABLED: true,
     CLIENT_TLS_KEY_FILE: '/home/test/.config/the-house/tls/server-key.pem',
     CLIENT_TLS_CERT_FILE: '/home/test/.config/the-house/tls/server-cert.pem',
@@ -31,6 +32,7 @@ test('creates private standalone client settings and preserves defaults across r
   assert.equal(updated.CLIENT_HOST, '0.0.0.0');
   assert.equal(updated.CLIENT_PORT, 9443);
   assert.equal(updated.HOUSE_API_URL, 'https://archlinux:8000');
+  assert.equal(updated.HOUSE_API_CA_FILE, '/home/test/.config/the-house/tls/ca-cert.pem');
   assert.equal(updated.CLIENT_TLS_ENABLED, true);
   assert.equal(updated.CLIENT_ALLOWED_ORIGINS, 'https://archlinux:9443,https://192.168.0.183:9443');
 

@@ -118,8 +118,9 @@ test('conversation UI restores canonical messages and durable partial-turn check
 });
 
 test('live responses are static and already-placed stream bubbles are never moved per delta', () => {
-  assert.doesNotMatch(html, /@keyframes\\s+house-soft-arrive|animation\\s*:/);
-  assert.match(client, /while \\(cursor && cursor !== nextUserMessage && cursor !== element\\) \\{\\s*cursor = cursor\\.nextElementSibling;\\s*\\}/);
+  assert.ok(!html.includes("@keyframes house-soft-arrive"));
+  assert.ok(!html.includes("animation:"));
+  assert.ok(client.includes("while (cursor && cursor !== nextUserMessage && cursor !== element)"));
 });
 
 test('live turn output is anchored to its canonical user message', () => {

@@ -2242,7 +2242,7 @@ async function syncConversationState() {
         conversationParticipants = Array.isArray(state.participants) ? state.participants : [];
         renderConversationToolbar();
         renderConversationMessages(state.messages || [], state.tool_calls || [], state.turn_timings || []);
-        if (currentAccessRole !== "user") await loadResidentVisualIdentity(residentId, revision);
+        await loadResidentVisualIdentity(residentId, revision);
         const activeTurn = (state.active_turns || []).find(turn => ["pending", "running"].includes(turn.status)) || null;
         if (activeTurn?.error) showUncertainTurnNotice(activeTurn);
         reconcileResidentRuntimeStatus(residentId, activeTurn);

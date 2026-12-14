@@ -278,8 +278,8 @@ test('client recovery UI defers the matching interrupted checkpoint through owne
   const end = client.indexOf('\\nfunction appendLegacyProviderBatchReview(', start);
   const method = client.slice(start, end);
 
-  assert.match(method, /const allRecords = recovery\\?\\.items \\|\\| \\[\\]/);
-  assert.match(method, /allRecords\\.filter\\(record => record\\.defer_display_until_owner_work_settles !== true\\)/);
-  assert.match(method, /getStandaloneProviderOutcomes\\(allRecords, providerOutcomes\\)/);
-  assert.match(method, /getStandaloneCapabilityOutcomes\\(allRecords, capabilityOutcomes\\)/);
+  assert.ok(method.includes('const allRecords = recovery?.items || [];'));
+  assert.ok(method.includes('allRecords.filter(record => record.defer_display_until_owner_work_settles !== true)'));
+  assert.ok(method.includes('getStandaloneProviderOutcomes(allRecords, providerOutcomes)'));
+  assert.ok(method.includes('getStandaloneCapabilityOutcomes(allRecords, capabilityOutcomes)'));
 });

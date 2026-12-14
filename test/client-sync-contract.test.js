@@ -283,3 +283,21 @@ test('client recovery UI defers the matching interrupted checkpoint through owne
   assert.ok(method.includes('getStandaloneProviderOutcomes(allRecords, providerOutcomes)'));
   assert.ok(method.includes('getStandaloneCapabilityOutcomes(allRecords, capabilityOutcomes)'));
 });
+
+
+test('elapsed duration is displayed in the resident status rather than beneath the human prompt', () => {
+  assert.match(client, /const activePromptByResident = new Map\(\)/);
+  assert.match(client, /resident-thinking-elapsed/);
+  assert.match(client, /live-message-elapsed/);
+  assert.match(client, /status\.dataset\.userMessageId = stream\.userMessageId/);
+  assert.match(client, /registerPromptElapsedTicker\(optimisticMessage\.id, promptStartedAt, targetResidentId\)/);
+  assert.match(client, /registerPromptElapsedForMessage\(payload\.data\?\.user_message, payload\.resident_id\)/);
+  assert.doesNotMatch(client, /className = "prompt-elapsed"/);
+});
+
+test('live response rendering batches updates and preserves unchanged message nodes', () => {
+  assert.match(client, /stream\.renderFrame = window\.requestAnimationFrame\(\(\) => \{[\s\S]*?renderLiveStreamNow\(stream\)/);
+  assert.match(client, /message\._houseRenderedText !== item\.text/);
+  assert.match(client, /const alreadyInOrder = stream\.elements\.every/);
+  assert.match(client, /window\.cancelAnimationFrame\(stream\.renderFrame\)/);
+});

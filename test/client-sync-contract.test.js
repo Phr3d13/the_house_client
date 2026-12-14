@@ -271,3 +271,15 @@ test('provider uncertainty detail is anchored to its originating partial-turn bu
   assert.match(uncertainHandler, /status: "running"/);
   assert.doesNotMatch(uncertainHandler, /showSystemMessage/);
 });
+
+
+test('client recovery UI defers the matching interrupted checkpoint through owner follow-through', () => {
+  const start = client.indexOf('function appendResidentWorkRecoveryControls(');
+  const end = client.indexOf('\\nfunction appendLegacyProviderBatchReview(', start);
+  const method = client.slice(start, end);
+
+  assert.match(method, /const allRecords = recovery\\?\\.items \\|\\| \\[\\]/);
+  assert.match(method, /allRecords\\.filter\\(record => record\\.defer_display_until_owner_work_settles !== true\\)/);
+  assert.match(method, /getStandaloneProviderOutcomes\\(allRecords, providerOutcomes\\)/);
+  assert.match(method, /getStandaloneCapabilityOutcomes\\(allRecords, capabilityOutcomes\\)/);
+});

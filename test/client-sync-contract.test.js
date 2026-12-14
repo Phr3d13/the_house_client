@@ -85,6 +85,17 @@ test('authenticated House SSE streams assistant deltas, tool status, and turn li
   }
 });
 
+test('human users receive live conversation events without owner-only state requests', () => {
+  const streamStart = client.indexOf('function connectHouseEventStream()');
+  const streamEnd = client.indexOf('function init()', streamStart);
+  const stream = client.slice(streamStart, streamEnd);
+  assert.match(stream, /function connectHouseEventStream\(\) \{\s*if \(houseEventSource\) return;/);
+  assert.doesNotMatch(stream, /currentAccessRole === "user" \|\| houseEventSource/);
+  assert.match(stream, /if \(currentAccessRole !== "user"\) \{\s*void refreshResidentLifecycles\(\);/);
+  assert.match(stream, /if \(type === "turn\.completed"\)[\s\S]*?if \(currentAccessRole !== "user"\) void refreshResidentLifecycles\(\);/);
+  assert.match(client, /connectHouseEventStream\(\);\s*window\.setInterval\(syncConversationState/);
+});
+
 test('standalone client receives resident lifecycle changes live and reconciles after reconnect', () => {
   assert.match(client, /addEventListener\("resident\.lifecycle\.changed"/);
   assert.match(client, /residentLifecycleStates\.set\(residentId, \{ \.\.\.previous, \.\.\.lifecycle \}\)/);

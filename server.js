@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { isIP } from 'node:net';
 import { watch } from 'node:fs';
 import { createHash } from 'node:crypto';
 import https from 'node:https';
@@ -15,6 +16,40 @@ const __dirname = path.dirname(__filename);
 const PORT = Number.parseInt(process.env.CLIENT_PORT || '9008', 10);
 const HOST = process.env.CLIENT_HOST || '127.0.0.1';
 const API_TARGET = new URL(process.env.HOUSE_API_URL || 'http://127.0.0.1:8000');
+const CLIENT_TLS_KEY_FILE = process.env.CLIENT_TLS_KEY_FILE || null;
+const CLIENT_TLS_CERT_FILE = process.env.CLIENT_TLS_CERT_FILE || null;
+if (Boolean(CLIENT_TLS_KEY_FILE) !== Boolean(CLIENT_TLS_CERT_FILE)) {
+  throw new Error('Configure both CLIENT_TLS_KEY_FILE and CLIENT_TLS_CERT_FILE to enable HTTPS.');
+}
+const CLIENT_TLS_ENABLED = Boolean(CLIENT_TLS_KEY_FILE && CLIENT_TLS_CERT_FILE);
+const CLIENT_ALLOWED_ORIGINS = new Set(
+  (process.env.CLIENT_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map(value => value.trim())
+    .filter(Boolean)
+    .map(value => {
+      const parsed = new URL(value);
+      if (parsed.origin !== value || !['http:', 'https:'].includes(parsed.protocol)) {
+        throw new Error('CLIENT_ALLOWED_ORIGINS entries must be exact origins, such as https://archlinux:9008');
+      }
+      return parsed.origin;
+    }),
+);
+
+function isLoopbackBindHost(host) {
+  const value = typeof host === 'string' ? host.toLowerCase().replace(/^\\[|\\]$/g, '') : '';
+  if (value === 'localhost' || value === '::1') return true;
+  if (isIP(value) === 4) return value.startsWith('127.');
+  return false;
+}
+
+const allowInsecureRemote = process.env.CLIENT_ALLOW_INSECURE_REMOTE === 'true';
+if (!isLoopbackBindHost(HOST) && !CLIENT_TLS_ENABLED && !allowInsecureRemote) {
+  throw new Error(
+    'The House Client refuses a non-loopback HTTP bind by default. Configure CLIENT_TLS_KEY_FILE and CLIENT_TLS_CERT_FILE, ' +
+    'use a trusted HTTPS reverse proxy, or explicitly set CLIENT_ALLOW_INSECURE_REMOTE=true only on a trusted network.'
+  );
+}
 
 if (!['http:', 'https:'].includes(API_TARGET.protocol) || API_TARGET.pathname !== '/' || API_TARGET.search || API_TARGET.hash) {
   throw new Error('HOUSE_API_URL must be an HTTP(S) origin, for example http://127.0.0.1:8000');
@@ -95,8 +130,11 @@ function isAllowedClientOrigin(origin) {
   if (!origin) return true;
   try {
     const parsed = new URL(origin);
+    if (parsed.origin !== origin || parsed.port !== String(PORT)) return false;
+    if (CLIENT_ALLOWED_ORIGINS.has(parsed.origin)) return true;
     const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
-    return localHost && parsed.protocol === 'http:' && parsed.port === String(PORT);
+    const expectedProtocol = CLIENT_TLS_ENABLED ? 'https:' : 'http:';
+    return localHost && parsed.protocol === expectedProtocol;
   } catch {
     return false;
   }
@@ -142,6 +180,7 @@ function proxyApiRequest(req, res) {
     if (upstreamResponse.headers['set-cookie']) {
       responseHeaders['set-cookie'] = namespaceHouseSessionCookiesForClient(
         upstreamResponse.headers['set-cookie'],
+        CLIENT_TLS_ENABLED,
       );
     }
     delete responseHeaders.connection;
@@ -167,7 +206,7 @@ function proxyApiRequest(req, res) {
   req.pipe(upstream);
 }
 
-const server = http.createServer(async (req, res) => {
+const requestHandler = async (req, res) => {
   let pathname;
   try {
     pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
@@ -259,12 +298,20 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(error.code === 'ENOENT' ? 404 : 500, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end(error.code === 'ENOENT' ? 'Not found' : 'Could not read client file');
   }
-});
+};
+
+const tlsOptions = CLIENT_TLS_ENABLED ? {
+  key: await fs.readFile(CLIENT_TLS_KEY_FILE),
+  cert: await fs.readFile(CLIENT_TLS_CERT_FILE),
+} : null;
+const server = tlsOptions
+  ? https.createServer(tlsOptions, requestHandler)
+  : http.createServer(requestHandler);
 
 const stopClientAssetWatch = startClientAssetWatch();
 server.on('close', stopClientAssetWatch);
 
 server.listen(PORT, HOST, () => {
-  console.log(`The House Client running at http://localhost:${PORT}`);
+  console.log(`The House Client running at ${CLIENT_TLS_ENABLED ? 'https' : 'http'}://${HOST}:${PORT}`);
   console.log(`Proxying /api/* to ${API_TARGET.origin}`);
 });

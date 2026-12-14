@@ -12,6 +12,7 @@ const API_BASE_URL = `${window.location.origin}/api/v1`;
 let ownerLoginInProgress = null;
 let resolveOwnerLogin = null;
 let currentAccessRole = null;
+let ownerDisplayName = "Owner";
 
 function isLoopbackClientPage() {
     const hostname = window.location.hostname.toLowerCase();
@@ -112,8 +113,29 @@ async function apiFetch(input, init = {}) {
     // requests. The server retains it only as an HttpOnly session cookie.
     // The initial session probe may have run before this login completed. Start
     // contextual one-shot approval prompts after owner authentication.
-    if (currentAccessRole === "owner") startToolApprovalWatch();
+    if (currentAccessRole === "owner") {
+        startToolApprovalWatch();
+        void loadOwnerDisplayName();
+    }
     return fetch(input, options);
+}
+
+async function loadOwnerDisplayName() {
+    if (currentAccessRole !== "owner") return;
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/settings`, { cache: "no-store" });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success !== true) {
+            throw new Error(result.error || `House settings request failed (HTTP ${response.status})`);
+        }
+        const configuredName = result.data?.owner_display_name;
+        ownerDisplayName = typeof configuredName === "string" && configuredName.trim()
+            ? configuredName.trim()
+            : "Owner";
+    } catch (error) {
+        // Keep a meaningful local fallback if settings are temporarily unavailable.
+        console.debug("Could not load House owner display name:", error.message);
+    }
 }
 
 async function openClientSettings() {
@@ -2547,7 +2569,6 @@ function renderMessage(message) {
         speaker.textContent = "House";
     } else if (message.role === "user") {
         speaker.classList.add("owner-speaker");
-        const ownerDisplayName = document.getElementById("ownerDisplayName")?.value?.trim() || "User";
         speaker.textContent = ownerDisplayName;
     } else {
         speaker.textContent = message.role || "House";
@@ -3936,6 +3957,7 @@ async function init() {
         const session = sessionResponse.ok ? await sessionResponse.json() : null;
         if (session?.data?.authenticated) setAccessRole(session.data.role);
     } catch {}
+    if (currentAccessRole === "owner") await loadOwnerDisplayName();
     // Local bootstrap is available only from loopback when no House session
     // could be established. Remote settings access remains owner-session gated.
     if (currentAccessRole === null && isLoopbackClientPage() && clientSettingsBtn) {

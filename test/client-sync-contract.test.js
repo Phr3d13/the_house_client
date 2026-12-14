@@ -404,7 +404,7 @@ test('uncertain turn events clear the Stop control and explain owner recovery', 
 
 test('resident thinking status uses the selected resident name', () => {
   const start = client.indexOf('function setResidentThinking(');
-  const end = client.indexOf('\\n}', start) + 2;
+  const end = client.indexOf('\n}', start) + 2;
   const thinking = client.slice(start, end);
   assert.ok(thinking.includes('residents.find(item => item.id === selectedResidentId)'));
   assert.ok(thinking.includes('model_processing: `${residentName} is processing the request...`'));

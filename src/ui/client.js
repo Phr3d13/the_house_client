@@ -1865,7 +1865,7 @@ function applyResidentPalette(palette) {
 }
 
 async function loadResidentVisualIdentity(residentId, revision = residentSelectionRevision) {
-    if (currentAccessRole === "user") return;
+    if (!residentId) return;
     // This function also runs during periodic conversation synchronization.
     // Keep the currently applied palette visible while the identity request is
     // in flight; clearing it here causes a brief default-theme flash every sync.
@@ -1876,7 +1876,8 @@ async function loadResidentVisualIdentity(residentId, revision = residentSelecti
         if (revision !== residentSelectionRevision || residentId !== selectedResidentId || !result.success) return;
         const identity = result.data || {};
         applyResidentPalette(identity.active_palette);
-        const pending = (identity.proposals || []).filter(item => item.status === "pending");
+        const pending = currentAccessRole === "user" ? []
+            : (identity.proposals || []).filter(item => item.status === "pending");
         const pendingIds = new Set(pending.map(item => item.id));
         for (const old of chatContainer.querySelectorAll(".palette-review-card")) {
             if (!pendingIds.has(old.dataset.proposalId)) old.remove();

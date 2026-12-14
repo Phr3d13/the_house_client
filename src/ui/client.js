@@ -124,7 +124,7 @@ async function openClientSettings() {
     clientHttpsEnabledCheckbox.checked = settings.CLIENT_TLS_ENABLED === true;
     clientTlsKeyFileInput.value = settings.CLIENT_TLS_KEY_FILE || "";
     clientTlsCertFileInput.value = settings.CLIENT_TLS_CERT_FILE || "";
-    clientAllowedOriginsInput.value = (settings.CLIENT_ALLOWED_ORIGINS || "").split(",").map(value => value.trim()).filter(Boolean).join("\\n");
+    clientAllowedOriginsInput.value = (settings.CLIENT_ALLOWED_ORIGINS || "").split(",").map(value => value.trim()).filter(Boolean).join("\n");
     clientSettingsStatus.textContent = "Settings are stored in the private client.env file. All listener and upstream changes require a client restart.";
     clientSettingsModal.classList.remove("hidden");
 }
@@ -146,7 +146,7 @@ async function saveClientSettings() {
         (!clientTlsKeyFileInput.value.trim() || !clientTlsCertFileInput.value.trim())) {
         throw new Error("HTTPS requires both TLS private key and certificate file paths.");
     }
-    const allowedOrigins = clientAllowedOriginsInput.value.split(/[\\r\\n,]/).map(value => value.trim()).filter(Boolean).join(",");
+    const allowedOrigins = clientAllowedOriginsInput.value.split(/[\r\n,]/).map(value => value.trim()).filter(Boolean).join(",");
     const body = {
         CLIENT_HOST: clientBindAddressInput.value.trim(),
         CLIENT_PORT: port,

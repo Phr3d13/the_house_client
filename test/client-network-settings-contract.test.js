@@ -32,7 +32,7 @@ test('standalone client exposes startup listener, TLS, upstream, and origin cont
   assert.match(html, /id="clientSettingsBtn"[^>]*hidden/);
   assert.match(html, /id="clientSettingsModal"/);
   for (const id of [
-    'clientBindAddress', 'clientPort', 'clientHouseApiUrl', 'clientHttpsEnabled',
+    'clientBindAddress', 'clientPort', 'clientHouseApiUrl', 'clientHouseApiCaFile', 'clientHttpsEnabled',
     'clientTlsKeyFile', 'clientTlsCertFile', 'clientAllowedOrigins',
   ]) assert.match(html, new RegExp('id="' + id + '"'));
   assert.match(client, /"clientSettingsBtn"/);

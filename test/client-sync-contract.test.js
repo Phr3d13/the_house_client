@@ -275,7 +275,7 @@ test('provider uncertainty detail is anchored to its originating partial-turn bu
 
 test('client recovery UI defers the matching interrupted checkpoint through owner follow-through', () => {
   const start = client.indexOf('function appendResidentWorkRecoveryControls(');
-  const end = client.indexOf('\\nfunction appendLegacyProviderBatchReview(', start);
+  const end = client.indexOf('function appendLegacyProviderBatchReview(', start + 1);
   const method = client.slice(start, end);
 
   assert.ok(method.includes('const allRecords = recovery?.items || [];'));

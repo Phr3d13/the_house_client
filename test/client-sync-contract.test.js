@@ -335,3 +335,11 @@ test('live chat updates preserve DOM nodes and skip unchanged snapshot work', ()
   assert.ok(client.includes('threadSignature !== conversationThreadOptionsSignature'));
   assert.ok(client.includes('targetSignature !== conversationTargetOptionsSignature'));
 });
+
+test('resident palette reconciliation does not rewrite unchanged CSS variables', () => {
+  const start = client.indexOf('function applyResidentPalette(palette)');
+  const end = client.indexOf('\n}', start) + 2;
+  const applyPalette = client.slice(start, end);
+  assert.ok(applyPalette.includes('root.style.getPropertyValue(variable).trim().toLowerCase() !== value.toLowerCase()'));
+  assert.ok(applyPalette.includes('else if (root.style.getPropertyValue(variable))'));
+});

@@ -114,8 +114,8 @@ async function apiFetch(input, init = {}) {
     // The initial session probe may have run before this login completed. Start
     // contextual one-shot approval prompts after owner authentication.
     if (currentAccessRole === "owner") {
+        await loadOwnerDisplayName();
         startToolApprovalWatch();
-        void loadOwnerDisplayName();
     }
     return fetch(input, options);
 }

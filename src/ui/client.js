@@ -3413,7 +3413,13 @@ function renderLiveStreamNow(stream) {
             nextUserMessage = nextUserMessage.nextElementSibling;
         }
         let cursor = anchor.nextElementSibling;
+        // Other chat UI nodes may sit between the prompt and this turn's
+        // transient bubbles. Preserve their existing order without moving
+        // already-placed bubbles on every streaming delta.
         const alreadyInOrder = stream.elements.every(element => {
+            while (cursor && cursor !== nextUserMessage && cursor !== element) {
+                cursor = cursor.nextElementSibling;
+            }
             if (cursor !== element) return false;
             cursor = cursor.nextElementSibling;
             return true;

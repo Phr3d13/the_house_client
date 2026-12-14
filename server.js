@@ -225,7 +225,7 @@ function proxyApiRequest(req, res) {
   req.pipe(upstream);
 }
 
-async function verifyHouseOwnerSession(req) {
+async function getHouseSessionRole(req) {
   const houseCookie = rewriteClientSessionCookiesForHouse(req.headers.cookie || '');
   if (!houseCookie) return false;
   return new Promise(resolve => {
@@ -258,8 +258,8 @@ async function verifyHouseOwnerSession(req) {
       response.on('end', () => {
         try {
           const session = JSON.parse(body);
-          finish(response.statusCode === 200 &&
-            session?.data?.authenticated === true && session?.data?.role === 'owner');
+          finish(response.statusCode === 200 && session?.data?.authenticated === true &&
+            ['owner', 'user'].includes(session?.data?.role) ? session.data.role : null);
         } catch {
           finish(false);
         }
@@ -324,11 +324,15 @@ async function handleClientSettingsRequest(req, res) {
   }
   // Loopback-only bootstrap lets the local operator correct HOUSE_API_URL
   // or TLS configuration even when House Core is not currently reachable.
-  // Every non-loopback settings request still requires a verified House owner.
-  if (!isLoopbackClientRequest(req) && !(await verifyHouseOwnerSession(req))) {
+  // A known human-user session is never allowed to change listener settings.
+  // Every non-loopback request requires a verified House owner session.
+  const loopbackRequest = isLoopbackClientRequest(req);
+  const houseSessionRole = await getHouseSessionRole(req);
+  if ((loopbackRequest && houseSessionRole === 'user') ||
+      (!loopbackRequest && houseSessionRole !== 'owner')) {
     sendClientSettingsJson(res, 403, {
       success: false,
-      error: 'Remote standalone client settings require an authenticated House owner session.',
+      error: 'Standalone client settings require an authenticated House owner session.',
     });
     return;
   }

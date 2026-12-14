@@ -39,6 +39,7 @@ const clientSettingsStatus = document.getElementById("clientSettingsStatus");
 const clientBindAddressInput = document.getElementById("clientBindAddress");
 const clientPortInput = document.getElementById("clientPort");
 const clientHouseApiUrlInput = document.getElementById("clientHouseApiUrl");
+const clientHouseApiCaFileInput = document.getElementById("clientHouseApiCaFile");
 const clientHttpsEnabledCheckbox = document.getElementById("clientHttpsEnabled");
 const clientTlsKeyFileInput = document.getElementById("clientTlsKeyFile");
 const clientTlsCertFileInput = document.getElementById("clientTlsCertFile");
@@ -121,6 +122,7 @@ async function openClientSettings() {
     clientBindAddressInput.value = settings.CLIENT_HOST || "127.0.0.1";
     clientPortInput.value = settings.CLIENT_PORT ?? 9008;
     clientHouseApiUrlInput.value = settings.HOUSE_API_URL || "http://127.0.0.1:8000";
+    clientHouseApiCaFileInput.value = settings.HOUSE_API_CA_FILE || "";
     clientHttpsEnabledCheckbox.checked = settings.CLIENT_TLS_ENABLED === true;
     clientTlsKeyFileInput.value = settings.CLIENT_TLS_KEY_FILE || "";
     clientTlsCertFileInput.value = settings.CLIENT_TLS_CERT_FILE || "";
@@ -151,6 +153,7 @@ async function saveClientSettings() {
         CLIENT_HOST: clientBindAddressInput.value.trim(),
         CLIENT_PORT: port,
         HOUSE_API_URL: apiUrl,
+        HOUSE_API_CA_FILE: clientHouseApiCaFileInput.value.trim(),
         CLIENT_TLS_ENABLED: clientHttpsEnabledCheckbox.checked,
         CLIENT_TLS_KEY_FILE: clientTlsKeyFileInput.value.trim(),
         CLIENT_TLS_CERT_FILE: clientTlsCertFileInput.value.trim(),

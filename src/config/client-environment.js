@@ -5,6 +5,7 @@ import {
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
 
 export const CLIENT_NETWORK_DEFAULTS = Object.freeze({
   CLIENT_HOST: '127.0.0.1',
@@ -55,7 +56,14 @@ function secureFile(filePath) {
   }
 }
 
-function validateClientNetworkSettings(settings) {
+function isLoopbackBindHost(host) {
+  const value = typeof host === 'string' ? host.toLowerCase().replace(/^\\[|\\]$/g, '') : '';
+  if (value === 'localhost') return true;
+  if (isIP(value) === 4) return Number(value.split('.')[0]) === 127;
+  return isIP(value) === 6 && value === '::1';
+}
+
+function validateClientNetworkSettings(settings, env = process.env) {
   if (typeof settings.CLIENT_HOST !== 'string' || !settings.CLIENT_HOST.trim() ||
       settings.CLIENT_HOST.length > 255 || settings.CLIENT_HOST.includes('/') ||
       settings.CLIENT_HOST.includes('\\') || /\s/.test(settings.CLIENT_HOST) ||
@@ -89,6 +97,9 @@ function validateClientNetworkSettings(settings) {
   if (settings.CLIENT_TLS_ENABLED &&
       (!settings.CLIENT_TLS_KEY_FILE.trim() || !settings.CLIENT_TLS_CERT_FILE.trim())) {
     throw new TypeError('HTTPS requires both a TLS private key file and certificate file path');
+  }
+  if (!isLoopbackBindHost(settings.CLIENT_HOST) && !settings.CLIENT_TLS_ENABLED && env.CLIENT_ALLOW_INSECURE_REMOTE !== 'true') {
+    throw new TypeError('A non-loopback client listener requires HTTPS unless CLIENT_ALLOW_INSECURE_REMOTE=true is explicitly set');
   }
   if (typeof settings.CLIENT_ALLOWED_ORIGINS !== 'string' ||
       settings.CLIENT_ALLOWED_ORIGINS.length > 8192 || /[\0\r\n]/.test(settings.CLIENT_ALLOWED_ORIGINS)) {
@@ -135,7 +146,7 @@ function readClientSettings(env, settingsPath) {
       values[key] = number;
     }
   }
-  return validateClientNetworkSettings(values);
+  return validateClientNetworkSettings(values, env);
 }
 
 function writeClientSettings(settingsPath, updates) {
@@ -225,7 +236,7 @@ export function loadClientConfiguration(options = {}) {
         normalized[key] = value;
       }
     }
-    validateClientNetworkSettings(normalized);
+    validateClientNetworkSettings(normalized, env);
     writeClientSettings(settingsPath, normalized);
     for (const [key, value] of Object.entries(normalized)) env[key] = String(value);
     return normalized;

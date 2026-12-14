@@ -40,3 +40,11 @@ test('standalone client exposes startup listener, TLS, upstream, and origin cont
   assert.match(client, /Restart the standalone client/);
   assert.match(html, /TLS private-key contents never leave the server/);
 });
+
+
+test('loopback can bootstrap client settings when House Core is unreachable; remote settings still require an owner session', () => {
+  assert.match(server, /function isLoopbackClientRequest\(req\)/);
+  assert.match(server, /if \(!isLoopbackClientRequest\(req\) && !\(await verifyHouseOwnerSession\(req\)\)\)/);
+  assert.match(client, /function isLoopbackClientPage\(\)/);
+  assert.match(client, /currentAccessRole === null && isLoopbackClientPage\(\)/);
+});

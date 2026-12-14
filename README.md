@@ -59,6 +59,9 @@ These are source-contract regression tests, not a full browser automation suite.
 | `CLIENT_HOST` | `127.0.0.1` | Interface on which the client listens. |
 | `CLIENT_PORT` | `9008` | Web port for the standalone client. |
 | `HOUSE_API_URL` | `http://127.0.0.1:8000` | House API origin to proxy to. |
+| `CLIENT_TLS_KEY_FILE` / `CLIENT_TLS_CERT_FILE` | unset | Enable native HTTPS with the supplied server key and certificate. Both are required. |
+| `CLIENT_ALLOWED_ORIGINS` | localhost origins only | Comma-separated exact browser origins permitted to call the API proxy, e.g. `https://archlinux:9008,https://192.168.0.183:9008`. |
+| `CLIENT_ALLOW_INSECURE_REMOTE` | `false` | Explicitly allow a non-loopback HTTP listener; trusted test networks only. |
 
 Example for a House server on another local port:
 
@@ -78,4 +81,14 @@ The client does not connect to Letta directly. House remains authoritative for r
 
 ## Network boundary
 
-By default, the client listens only on `127.0.0.1`. Do not expose this development proxy to an untrusted network. If remote access is needed, put it behind a properly configured HTTPS reverse proxy and review the deployment's origin, cookie, and network-access settings.
+By default, the client listens only on `127.0.0.1`. For direct Node.js HTTPS on a trusted LAN, provide both TLS files, bind to `0.0.0.0`, and list each exact browser origin in `CLIENT_ALLOWED_ORIGINS`. For example:
+
+```bash
+CLIENT_HOST=0.0.0.0 \
+CLIENT_TLS_KEY_FILE="$HOME/.config/the-house/tls/server.key.pem" \
+CLIENT_TLS_CERT_FILE="$HOME/.config/the-house/tls/server.crt.pem" \
+CLIENT_ALLOWED_ORIGINS="https://archlinux:9008,https://192.168.0.183:9008,https://66.24.30.30:9008" \
+npm start
+```
+
+The client adds the `Secure` attribute to proxied session cookies whenever its browser-facing listener uses HTTPS. The API proxy still talks to the House server over loopback by default. Do not expose this development proxy to an untrusted network; configure firewall and router access separately.

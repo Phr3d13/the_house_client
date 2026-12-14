@@ -10,7 +10,9 @@ import {
   namespaceHouseSessionCookiesForClient,
   rewriteClientSessionCookiesForHouse,
 } from './src/server/session-cookies.js';
+import { loadClientConfiguration } from './src/config/client-environment.js';
 
+const clientConfiguration = loadClientConfiguration();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PORT = Number.parseInt(process.env.CLIENT_PORT || '9008', 10);
@@ -18,10 +20,10 @@ const HOST = process.env.CLIENT_HOST || '127.0.0.1';
 const API_TARGET = new URL(process.env.HOUSE_API_URL || 'http://127.0.0.1:8000');
 const CLIENT_TLS_KEY_FILE = process.env.CLIENT_TLS_KEY_FILE || null;
 const CLIENT_TLS_CERT_FILE = process.env.CLIENT_TLS_CERT_FILE || null;
-if (Boolean(CLIENT_TLS_KEY_FILE) !== Boolean(CLIENT_TLS_CERT_FILE)) {
-  throw new Error('Configure both CLIENT_TLS_KEY_FILE and CLIENT_TLS_CERT_FILE to enable HTTPS.');
+const CLIENT_TLS_ENABLED = process.env.CLIENT_TLS_ENABLED === 'true';
+if (CLIENT_TLS_ENABLED && (!CLIENT_TLS_KEY_FILE || !CLIENT_TLS_CERT_FILE)) {
+  throw new Error('HTTPS requires both CLIENT_TLS_KEY_FILE and CLIENT_TLS_CERT_FILE.');
 }
-const CLIENT_TLS_ENABLED = Boolean(CLIENT_TLS_KEY_FILE && CLIENT_TLS_CERT_FILE);
 const CLIENT_ALLOWED_ORIGINS = new Set(
   (process.env.CLIENT_ALLOWED_ORIGINS || '')
     .split(',')

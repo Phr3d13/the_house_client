@@ -327,11 +327,15 @@ test('live response rendering batches updates and preserves unchanged message no
   assert.match(client, /window\.cancelAnimationFrame\(stream\.renderFrame\)/);
 });
 
-test('standalone message history does not depend on the admin-only owner display name input', () => {
+test('standalone message history uses the House owner display name without an admin-only input', () => {
   assert.doesNotMatch(html, /id=["']ownerDisplayName["']/);
   const renderer = client.match(/function renderMessage\(message\) \{[\s\S]*?\n\}/)?.[0] || '';
-  assert.match(renderer, /const ownerDisplayName = document\.getElementById\("ownerDisplayName"\)\?\.value\?\.trim\(\) \|\| "User"/);
+  assert.match(client, /let ownerDisplayName = "Owner";/);
+  assert.match(client, /async function loadOwnerDisplayName\(\)/);
+  assert.match(client, /const configuredName = result\.data\?\.owner_display_name;/);
+  assert.match(client, /if \(currentAccessRole === "owner"\) await loadOwnerDisplayName\(\);/);
   assert.match(renderer, /speaker\.textContent = ownerDisplayName;/);
+  assert.doesNotMatch(renderer, /getElementById\(["']ownerDisplayName["']\)/);
   assert.doesNotMatch(renderer, /speaker\.textContent = ownerDisplayName\s*\|\|/);
 });
 

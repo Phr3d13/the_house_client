@@ -47,6 +47,7 @@ test('loopback can bootstrap client settings when House Core is unreachable; rem
   assert.match(server, /function isLoopbackClientRequest\(req\)/);
   assert.match(server, /function hasClientHouseSessionCookie\(req\)/);
   assert.ok(server.includes("const hasSessionCookie = hasClientHouseSessionCookie(req);"));
+  assert.ok(server.includes("'house_user_session'"), 'canonical House human-user cookies must also block local bootstrap');
   assert.ok(server.includes("if ((loopbackRequest && (houseSessionRole === 'user' ||"));
   assert.ok(server.includes("(hasSessionCookie && houseSessionRole !== 'owner'))) ||"));
   assert.ok(server.includes("(!loopbackRequest && houseSessionRole !== 'owner'))"));

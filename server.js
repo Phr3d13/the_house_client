@@ -310,7 +310,7 @@ function hasClientHouseSessionCookie(req) {
   const cookieHeader = typeof req.headers.cookie === 'string' ? req.headers.cookie : '';
   return cookieHeader.split(';').some(rawPair => {
     const name = rawPair.trim().split('=', 1)[0];
-    return name === 'house_client_owner_session' || name === 'house_client_user_session';
+    return ['house_client_owner_session', 'house_client_user_session', 'house_owner_session', 'house_user_session'].includes(name);
   });
 }
 

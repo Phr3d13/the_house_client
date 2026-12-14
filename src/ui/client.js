@@ -3377,7 +3377,7 @@ function reconcileResidentRuntimeStatus(residentId, activeTurn) {
 }
 
 /**
- * Subscribe to House normalized events. Durable conversation snapshots remain
+ * Subscribe to role-scoped House normalized events. Durable conversation snapshots remain
  * canonical; terminal events trigger immediate reconciliation, with a slower
  * periodic refresh as a recovery safety net.
  */
@@ -3428,7 +3428,7 @@ function noteHouseEventReceived(type, event = null) {
 }
 
 function connectHouseEventStream() {
-    if (currentAccessRole === "user" || houseEventSource) return;
+    if (houseEventSource) return;
     if (typeof EventSource !== "function") {
         setHouseEventStreamStatus("error", "This browser does not support EventSource.");
         return;
@@ -3447,8 +3447,10 @@ function connectHouseEventStream() {
         // The requested cursor aged out of the bounded journal. Reconcile from
         // canonical House state; this is not a turn failure or a restart.
         void syncConversationState();
-        void refreshResidentLifecycles();
-        if (selectedResidentId) void syncRuntimeRecovery(selectedResidentId);
+        if (currentAccessRole !== "user") {
+            void refreshResidentLifecycles();
+            if (selectedResidentId) void syncRuntimeRecovery(selectedResidentId);
+        }
     });
 
     source.addEventListener("resident.lifecycle.changed", event => {
@@ -3761,13 +3763,15 @@ function connectHouseEventStream() {
         eventStreamHasOpened = true;
         // Reconcile canonical state after initial connect and every reconnect.
         void syncConversationState();
-        void refreshResidentLifecycles();
-        if (selectedResidentId) void syncRuntimeRecovery(selectedResidentId);
+        if (currentAccessRole !== "user") {
+            void refreshResidentLifecycles();
+            if (selectedResidentId) void syncRuntimeRecovery(selectedResidentId);
+        }
     };
 
     source.onerror = () => {
         setHouseEventStreamStatus("reconnecting",
-            "The browser lost the House event connection and is retrying automatically. Owner-session authentication is checked separately.");
+            "The browser lost the House event connection and is retrying automatically. Session authentication is checked separately.");
         const now = Date.now();
         if (eventAuthProbeInFlight || now - lastEventAuthProbeAt < 30_000) return;
         lastEventAuthProbeAt = now;
@@ -3796,7 +3800,7 @@ async function init() {
 
     // House owns resident administration. This client only selects residents
     // that already exist and provides their conversation/work surface.
-    if (currentAccessRole !== "user") connectHouseEventStream();
+    connectHouseEventStream();
     window.setInterval(syncConversationState, 15_000);
     if (currentAccessRole !== "user") {
         window.setInterval(() => {

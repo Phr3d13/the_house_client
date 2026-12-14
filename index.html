@@ -1160,6 +1160,7 @@ select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--house-
             <div class="sidebar-header">
                 <h1>The House</h1>
                 <p class="client-purpose">Chat &amp; Work</p>
+                <button class="btn btn-secondary" id="clientSettingsBtn" type="button" hidden>Client Settings</button>
             </div>
             <div class="resident-list" id="residentList">
                 <!-- Residents will be rendered here -->
@@ -1237,6 +1238,30 @@ select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--house-
         </main>
     </div>
 
+
+    <div class="modal hidden" id="clientSettingsModal" role="dialog" aria-modal="true" aria-labelledby="clientSettingsTitle">
+        <div class="modal-content" style="max-width:760px;max-height:92vh;overflow:auto">
+            <div class="modal-header">
+                <h2 class="modal-title" id="clientSettingsTitle">Standalone Client Settings</h2>
+                <button class="close-btn" id="closeClientSettingsBtn" type="button" aria-label="Close client settings">&times;</button>
+            </div>
+            <p style="color:#aaa;font-size:.86rem;line-height:1.5;margin-bottom:14px">
+                These settings control the standalone client server and its connection to House Core. Changes require restarting the client. TLS private-key contents never leave the server; only local file paths are saved.
+            </p>
+            <div class="form-group"><label class="form-label" for="clientBindAddress">Bind address</label><input class="form-input" id="clientBindAddress" type="text" maxlength="255" placeholder="127.0.0.1"><small style="color:#888">Use 127.0.0.1 for this computer only, or 0.0.0.0 to listen on all interfaces. Non-loopback HTTP is refused.</small></div>
+            <div class="form-group"><label class="form-label" for="clientPort">Listening port</label><input class="form-input" id="clientPort" type="number" min="1" max="65535" step="1"></div>
+            <div class="form-group"><label class="form-label" for="clientHouseApiUrl">House Core API origin</label><input class="form-input" id="clientHouseApiUrl" type="url" maxlength="4096" placeholder="http://127.0.0.1:8000"><small style="color:#888">Use the House server origin, including https:// when House Core has HTTPS enabled. Do not add /api/v1.</small></div>
+            <div class="form-group"><label class="form-label" for="clientHttpsEnabled"><input id="clientHttpsEnabled" type="checkbox" style="margin-right:8px;accent-color:var(--house-link,#4a90d9)">Enable HTTPS for the client</label><small style="color:#888">Requires both a readable TLS private key file and certificate file.</small></div>
+            <div class="form-group"><label class="form-label" for="clientTlsKeyFile">TLS private key file</label><input class="form-input" id="clientTlsKeyFile" type="text" maxlength="4096" placeholder="/home/you/.config/the-house/tls/server-key.pem"></div>
+            <div class="form-group"><label class="form-label" for="clientTlsCertFile">TLS certificate file</label><input class="form-input" id="clientTlsCertFile" type="text" maxlength="4096" placeholder="/home/you/.config/the-house/tls/server-cert.pem"></div>
+            <div class="form-group"><label class="form-label" for="clientAllowedOrigins">Additional allowed browser origins</label><textarea class="form-input" id="clientAllowedOrigins" rows="3" maxlength="8192" placeholder="https://archlinux:9008&#10;https://192.168.0.183:9008&#10;https://66.24.30.30:9008"></textarea><small style="color:#888">Optional. One exact origin per line, using the client’s listening port. HTTPS origins are required when client HTTPS is enabled. Localhost origins are allowed automatically.</small></div>
+            <div class="capability-status" id="clientSettingsStatus" role="status" aria-live="polite"></div>
+            <div class="form-actions">
+                <button class="btn btn-secondary" id="cancelClientSettingsBtn" type="button">Close</button>
+                <button class="btn btn-primary" id="saveClientSettingsBtn" type="button">Save Settings</button>
+            </div>
+        </div>
+    </div>
 
     <!-- Owner authentication uses a real password form so browser password managers can recognize it. -->
     <div class="modal hidden" id="ownerLoginModal" role="dialog" aria-modal="true" aria-labelledby="ownerLoginTitle">

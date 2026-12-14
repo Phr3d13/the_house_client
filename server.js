@@ -5,6 +5,10 @@ import https from 'node:https';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  namespaceHouseSessionCookiesForClient,
+  rewriteClientSessionCookiesForHouse,
+} from './src/server/session-cookies.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -106,8 +110,12 @@ function proxyApiRequest(req, res) {
   }
 
   const headers = { ...req.headers };
-  // Keep the browser's authenticated House session when proxying API requests.
-  if (req.headers.cookie) headers.cookie = req.headers.cookie;
+  // The standalone client has its own browser cookie namespace. Translate only
+  // those credentials to House's canonical names and never forward the admin
+  // WebUI's host-shared session cookies through this proxy.
+  const houseCookies = rewriteClientSessionCookiesForHouse(req.headers.cookie || '');
+  if (houseCookies) headers.cookie = houseCookies;
+  else delete headers.cookie;
   for (const name of ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']) {
     delete headers[name];
   }
@@ -129,9 +137,12 @@ function proxyApiRequest(req, res) {
     headers,
   }, upstreamResponse => {
     const responseHeaders = { ...upstreamResponse.headers };
-    // Preserve every upstream Set-Cookie value so the browser can maintain its session.
+    // Keep House API sessions separate from the admin WebUI even when both
+    // interfaces use the same hostname on different ports.
     if (upstreamResponse.headers['set-cookie']) {
-      responseHeaders['set-cookie'] = upstreamResponse.headers['set-cookie'];
+      responseHeaders['set-cookie'] = namespaceHouseSessionCookiesForClient(
+        upstreamResponse.headers['set-cookie'],
+      );
     }
     delete responseHeaders.connection;
     res.writeHead(upstreamResponse.statusCode || 502, responseHeaders);

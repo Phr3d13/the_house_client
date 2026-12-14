@@ -104,3 +104,12 @@ test('human prompts display House-owned elapsed timing without a client-owned ti
   assert.ok(!client.includes('registerPromptElapsedTicker('), 'the browser must not own a prompt timer');
   assert.ok(!client.includes('updatePromptElapsedTicker('), 'the browser must not run a local elapsed interval');
 });
+
+test('standalone client interjects into the active conversation at a safe response boundary', () => {
+  assert.match(client, /const pendingConversationInterjections = new Set\(\)/);
+  assert.match(client, /source = currentAccessRole === "user" \? "user_interjection" : "owner_interjection"/);
+  assert.match(client, /interjection_after_turn_id: precedingTurnId/);
+  assert.match(client, /next safe inference boundary/);
+  assert.match(client, /pendingConversationInterjections\.delete\(startedMessageId\)/);
+  assert.match(client, /currentAccessRole !== "user"[\s\S]*?work-runs/);
+});

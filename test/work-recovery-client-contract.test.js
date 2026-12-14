@@ -19,6 +19,14 @@ test('standalone client exposes provider reconciliation and durable interrupted-
   assert.match(client, /provider_outcome_uncertain/);
 });
 
+test('standalone client exposes guided checkpoint closure and one-shot continuation', () => {
+  assert.match(client, /Continue this checkpoint once/);
+  assert.match(client, /Close as reviewed/);
+  assert.match(client, /archiveResidentWorkCheckpoint/);
+  assert.match(client, /safe_to_archive/);
+  assert.match(client, /original turn will not be replayed/i);
+});
+
 test('standalone client controls blocked long-running work through the original work run', () => {
   assert.match(client, /appendResidentWorkRunControls/);
   assert.match(client, /controlResidentWorkRun/);

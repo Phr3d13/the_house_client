@@ -109,7 +109,7 @@ test('migrates legacy environment-based client TLS paths from an existing defaul
     CLIENT_PORT: '9443',
     CLIENT_TLS_ENABLED: '1',
     HOUSE_API_URL: 'https://archlinux:8443',
-    HOUSE_API_CA_FILE: '/home/test/My TLS/ca cert.pem',
+    NODE_EXTRA_CA_CERTS: '/home/test/My TLS/ca cert.pem',
     CLIENT_TLS_KEY_FILE: '/home/test/My TLS/client key.pem',
     CLIENT_TLS_CERT_FILE: '/home/test/My TLS/client cert.pem',
     CLIENT_ALLOWED_ORIGINS: 'https://archlinux:9443,https://192.168.0.183:9443',
@@ -119,7 +119,7 @@ test('migrates legacy environment-based client TLS paths from an existing defaul
   assert.equal(migrated.settings.CLIENT_HOST, '0.0.0.0');
   assert.equal(migrated.settings.CLIENT_PORT, 9443);
   assert.equal(migrated.settings.HOUSE_API_URL, env.HOUSE_API_URL);
-  assert.equal(migrated.settings.HOUSE_API_CA_FILE, env.HOUSE_API_CA_FILE);
+  assert.equal(migrated.settings.HOUSE_API_CA_FILE, env.NODE_EXTRA_CA_CERTS);
   assert.equal(migrated.settings.CLIENT_ALLOWED_ORIGINS, env.CLIENT_ALLOWED_ORIGINS);
   assert.equal(migrated.settings.CLIENT_TLS_KEY_FILE, env.CLIENT_TLS_KEY_FILE);
   assert.equal(migrated.settings.CLIENT_TLS_CERT_FILE, env.CLIENT_TLS_CERT_FILE);

@@ -57,7 +57,8 @@ function secureFile(filePath) {
 }
 
 function isLoopbackBindHost(host) {
-  const value = typeof host === 'string' ? host.toLowerCase().replace(/^\\[|\\]$/g, '') : '';
+  const raw = typeof host === 'string' ? host.toLowerCase() : '';
+  const value = raw.startsWith('[') && raw.endsWith(']') ? raw.slice(1, -1) : raw;
   if (value === 'localhost') return true;
   if (isIP(value) === 4) return Number(value.split('.')[0]) === 127;
   return isIP(value) === 6 && value === '::1';

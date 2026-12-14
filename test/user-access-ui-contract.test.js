@@ -9,6 +9,16 @@ const html = await readFile(path.join(root, 'index.html'), 'utf8');
 const client = await readFile(path.join(root, 'src/ui/client.js'), 'utf8');
 const server = await readFile(path.join(root, 'server.js'), 'utf8');
 
+
+test('inference metrics and Details share the conversation thread toolbar', () => {
+  assert.match(client, /conversationToolbar\.append\([\s\S]*?conversationInvitationsButton, inferenceUsagePanel\)/);
+  assert.match(client, /inferenceUsagePanel\.hidden = false/);
+  assert.match(client, /inferenceUsageDetails\.hidden = !expanded/);
+  assert.match(html, /\.house-conversation-toolbar \.inference-usage\s*\{[\s\S]*?flex: 1 1 320px/);
+  assert.match(html, /\.house-conversation-toolbar \.inference-usage-summary > span\s*\{[\s\S]*?text-overflow: ellipsis/);
+  assert.match(html, /\.house-conversation-toolbar \.inference-usage-details\s*\{[\s\S]*?padding: 8px 0 2px/);
+});
+
 test('standalone client accepts the separate human user key and role-bound session', () => {
   assert.match(client, /apiKey\.startsWith\("house_user_"\)/);
   assert.match(client, /\/api\/auth\/user\/login/);

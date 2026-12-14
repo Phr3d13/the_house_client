@@ -102,7 +102,7 @@ test('migrates legacy environment-based client TLS paths from an existing defaul
     'CLIENT_TLS_CERT_FILE=""',
     'CLIENT_ALLOWED_ORIGINS=""',
     '',
-  ].join('\\n'));
+  ].join('\n'));
 
   const env = {
     CLIENT_TLS_KEY_FILE: '/home/test/My TLS/client key.pem',

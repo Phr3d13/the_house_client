@@ -10,6 +10,7 @@ export const CLIENT_NETWORK_DEFAULTS = Object.freeze({
   CLIENT_HOST: '127.0.0.1',
   CLIENT_PORT: 9008,
   HOUSE_API_URL: 'http://127.0.0.1:8000',
+  HOUSE_API_CA_FILE: '',
   CLIENT_TLS_ENABLED: false,
   CLIENT_TLS_KEY_FILE: '',
   CLIENT_TLS_CERT_FILE: '',
@@ -18,7 +19,7 @@ export const CLIENT_NETWORK_DEFAULTS = Object.freeze({
 
 const BOOLEAN_KEYS = new Set(['CLIENT_TLS_ENABLED']);
 const STRING_KEYS = new Set([
-  'CLIENT_HOST', 'HOUSE_API_URL', 'CLIENT_TLS_KEY_FILE',
+  'CLIENT_HOST', 'HOUSE_API_URL', 'HOUSE_API_CA_FILE', 'CLIENT_TLS_KEY_FILE',
   'CLIENT_TLS_CERT_FILE', 'CLIENT_ALLOWED_ORIGINS',
 ]);
 const ALLOWED_KEYS = new Set(Object.keys(CLIENT_NETWORK_DEFAULTS));
@@ -73,6 +74,9 @@ function validateClientNetworkSettings(settings) {
   if (!['http:', 'https:'].includes(apiUrl.protocol) || apiUrl.pathname !== '/' ||
       apiUrl.search || apiUrl.hash || apiUrl.username || apiUrl.password) {
     throw new TypeError('HOUSE_API_URL must be an HTTP(S) origin without credentials, path, query, or fragment');
+  }
+  if (typeof settings.HOUSE_API_CA_FILE !== 'string' || settings.HOUSE_API_CA_FILE.length > 4096 || /[\\0\\r\\n]/.test(settings.HOUSE_API_CA_FILE)) {
+    throw new TypeError('HOUSE_API_CA_FILE must be a certificate file path no longer than 4096 characters');
   }
   if (typeof settings.CLIENT_TLS_ENABLED !== 'boolean') {
     throw new TypeError('CLIENT_TLS_ENABLED must be true or false');

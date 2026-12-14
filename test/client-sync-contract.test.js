@@ -104,7 +104,7 @@ test('standalone client receives resident lifecycle changes live and reconciles 
 });
 
 test('resident activity distinguishes queued, waiting, active, and resting states', () => {
-  assert.match(client, /waiting_for_model_slot: "Waiting for model slot"/);
+  assert.match(client, /waiting_for_model_slot: "Waiting for inference slot"/);
   assert.match(client, /if \(state\.scheduler\?\.inference_queued > 0\) return "Queued for inference"/);
   assert.match(client, /if \(state\.pending_work_count > 0 && state\.mode === "awake"\) return "Work queued"/);
   assert.match(client, /updateResidentLiveActivity\(payload\.resident_id, "responding"\)/);
@@ -402,6 +402,17 @@ test('uncertain turn events clear the Stop control and explain owner recovery', 
     "provider uncertainty belongs in recovery state, not the active-turn control");
 });
 
+test('resident thinking status uses the selected resident name', () => {
+  const start = client.indexOf('function setResidentThinking(');
+  const end = client.indexOf('\\n}', start) + 2;
+  const thinking = client.slice(start, end);
+  assert.ok(thinking.includes('residents.find(item => item.id === selectedResidentId)'));
+  assert.ok(thinking.includes('model_processing: `${residentName} is processing the request...`'));
+  assert.ok(thinking.includes('model_thinking: `${residentName} is thinking; private reasoning is hidden...`'));
+  assert.ok(thinking.includes('waiting_for_model_slot: "Waiting for an inference slot..."'));
+  assert.ok(!thinking.includes('The model') && !thinking.includes('Model is'));
+});
+
 test('progress events preserve the runtime phase and canonical turn state', () => {
   const start = client.indexOf('source.addEventListener("turn.progress"');
   const end = client.indexOf('source.addEventListener("tool.call.status"', start);
@@ -409,8 +420,12 @@ test('progress events preserve the runtime phase and canonical turn state', () =
   assert.ok(handler.includes("payload.data?.turn_status || payload.data?.status || \"running\""));
   assert.ok(handler.includes("const status = payload.data?.status;"),
     "the live label must use the actual progress phase");
-  assert.ok(handler.includes('resident_model_handoff: "Handing work to a specialist model…"'));
-  assert.ok(handler.includes('resident_model_returned: "Returning to the assigned model…"'));
+  assert.ok(handler.includes('residents.find(item => item.id === payload.resident_id)'));
+  assert.ok(handler.includes('model_processing: `${residentName} is processing…`'));
+  assert.ok(handler.includes('model_thinking: `${residentName} is thinking · private reasoning hidden…`'));
+  assert.ok(handler.includes('resident_model_handoff: `${residentName} is consulting a specialist…`'));
+  assert.ok(handler.includes('resident_model_returned: `Specialist work complete · ${residentName} is continuing…`'));
+  assert.ok(handler.includes('waiting_for_model_slot: "Waiting for an inference slot…"'));
 });
 
 

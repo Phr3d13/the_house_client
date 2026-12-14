@@ -56,6 +56,7 @@ test('validates listener, upstream URL, TLS paths, and allowed origins before pe
 
   assert.throws(() => configuration.update({ CLIENT_PORT: 0 }), /CLIENT_PORT/);
   assert.throws(() => configuration.update({ CLIENT_HOST: 'bad host' }), /CLIENT_HOST/);
+  assert.throws(() => configuration.update({ CLIENT_HOST: '0.0.0.0' }), /non-loopback client listener requires HTTPS/);
   assert.throws(() => configuration.update({ HOUSE_API_URL: 'https://example.com/api/v1' }), /HOUSE_API_URL/);
   assert.throws(() => configuration.update({
     CLIENT_TLS_ENABLED: true,

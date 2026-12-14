@@ -267,7 +267,8 @@ test('provider uncertainty detail is anchored to its originating partial-turn bu
   assert.doesNotMatch(notice, /showSystemMessage/);
   assert.match(client, /stream\.outcomeNotice = turnOutcomeNotice\(turn\)/);
   assert.match(client, /detail\.className = "live-message-detail"/);
-  assert.match(client, /detail\.textContent = isLatest \? \(stream\.outcomeNotice \|\| ""\) : ""/);
+  assert.match(client, /const detailText = isLatest \? \(stream\.outcomeNotice \|\| ""\) : ""/);
+  assert.match(client, /if \(detail\.textContent !== detailText\) detail\.textContent = detailText/);
   assert.match(client, /stream\.active \|\| stream\.text \|\| stream\.outcomeNotice/);
   const uncertainHandler = client.match(/source\.addEventListener\("turn\.uncertain", event => \{[\s\S]*?\n    \}\);/)?.[0] || '';
   assert.match(uncertainHandler, /showUncertainTurnNotice/);
@@ -298,7 +299,8 @@ test('turn duration is owned by House and pinned beneath the final assistant mes
   assert.match(client, /finished_at/);
   assert.match(client, /message-turn-duration/);
   assert.match(client, /element\._houseRenderedText \|\| element\.querySelector\("\.message-content"\)\?\.textContent \|\| ""/);
-  assert.match(client, /status\.dataset\.userMessageId = stream\.userMessageId/);
+  assert.match(client, /const userMessageId = stream\.userMessageId \|\| ""/);
+  assert.match(client, /if \(status\.dataset\.userMessageId !== userMessageId\) status\.dataset\.userMessageId = userMessageId/);
   assert.match(client, /resident-thinking-elapsed/);
   assert.match(client, /live-message-elapsed/);
   assert.doesNotMatch(client, /promptElapsedTimers|activePromptByResident|registerPromptElapsedTicker|finishPromptElapsedTicker|registerPromptElapsedForMessage|setInterval\(tickPromptElapsedTimers/);

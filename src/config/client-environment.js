@@ -218,6 +218,19 @@ export function loadClientConfiguration(options = {}) {
       if (error.code !== 'EEXIST') throw error;
     }
   }
+  // Persist existing environment-based HTTPS configuration once so future
+  // plain npm start launches retain the same listener security.
+  const storedSettings = parseClientEnvironment(readFileSync(settingsPath, 'utf8'), settingsPath);
+  const legacyTlsEnabled = env.CLIENT_TLS_ENABLED === 'true' ||
+    (env.CLIENT_TLS_ENABLED === undefined && env.CLIENT_TLS_KEY_FILE && env.CLIENT_TLS_CERT_FILE);
+  if (legacyTlsEnabled && env.CLIENT_TLS_KEY_FILE && env.CLIENT_TLS_CERT_FILE &&
+      !storedSettings.CLIENT_TLS_KEY_FILE && !storedSettings.CLIENT_TLS_CERT_FILE) {
+    writeClientSettings(settingsPath, {
+      CLIENT_TLS_ENABLED: true,
+      CLIENT_TLS_KEY_FILE: env.CLIENT_TLS_KEY_FILE,
+      CLIENT_TLS_CERT_FILE: env.CLIENT_TLS_CERT_FILE,
+    });
+  }
   secureFile(settingsPath);
 
   const get = () => readClientSettings(env, settingsPath);

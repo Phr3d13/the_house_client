@@ -3275,7 +3275,7 @@ function connectHouseEventStream() {
         // The canonical user message is included in turn.started so receivers
         // can render it before activity even while history refresh is pending.
         if (payload.data?.user_message) {
-            registerPromptElapsedForMessage(payload.data.user_message);
+            registerPromptElapsedForMessage(payload.data?.user_message);
             renderMessage(payload.data.user_message);
         }
         liveResidentActivity.set(payload.resident_id, "thinking");

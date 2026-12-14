@@ -75,7 +75,7 @@ function validateClientNetworkSettings(settings) {
       apiUrl.search || apiUrl.hash || apiUrl.username || apiUrl.password) {
     throw new TypeError('HOUSE_API_URL must be an HTTP(S) origin without credentials, path, query, or fragment');
   }
-  if (typeof settings.HOUSE_API_CA_FILE !== 'string' || settings.HOUSE_API_CA_FILE.length > 4096 || /[\\0\\r\\n]/.test(settings.HOUSE_API_CA_FILE)) {
+  if (typeof settings.HOUSE_API_CA_FILE !== 'string' || settings.HOUSE_API_CA_FILE.length > 4096 || /[\0\r\n]/.test(settings.HOUSE_API_CA_FILE)) {
     throw new TypeError('HOUSE_API_CA_FILE must be a certificate file path no longer than 4096 characters');
   }
   if (typeof settings.CLIENT_TLS_ENABLED !== 'boolean') {

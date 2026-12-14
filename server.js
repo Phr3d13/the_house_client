@@ -132,22 +132,28 @@ const mimeTypes = {
   '.svg': 'image/svg+xml',
 };
 
-function isAllowedClientOrigin(origin) {
+function isAllowedClientOrigin(origin, requestHost = null) {
   if (!origin) return true;
   try {
     const parsed = new URL(origin);
     if (parsed.origin !== origin || parsed.port !== String(PORT)) return false;
     if (CLIENT_ALLOWED_ORIGINS.has(parsed.origin)) return true;
-    const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
     const expectedProtocol = CLIENT_TLS_ENABLED ? 'https:' : 'http:';
-    return localHost && parsed.protocol === expectedProtocol;
+    if (parsed.protocol !== expectedProtocol) return false;
+    // A browser request to this exact host/port is same-origin and is safe to
+    // bootstrap without a preconfigured allowlist. Cross-origin requests still
+    // require an explicit exact-origin entry above.
+    if (typeof requestHost === 'string' &&
+        parsed.host.toLowerCase() === requestHost.toLowerCase()) return true;
+    const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
+    return localHost;
   } catch {
     return false;
   }
 }
 
 function proxyApiRequest(req, res) {
-  if (!isAllowedClientOrigin(req.headers.origin)) {
+  if (!isAllowedClientOrigin(req.headers.origin, req.headers.host)) {
     res.writeHead(403, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: false, error: 'Client origin is not allowed' }));
     return;
@@ -297,7 +303,7 @@ async function handleClientSettingsRequest(req, res) {
     sendClientSettingsJson(res, 405, { success: false, error: 'Method not allowed' });
     return;
   }
-  if ((req.method !== 'GET' && !req.headers.origin) || !isAllowedClientOrigin(req.headers.origin)) {
+  if ((req.method !== 'GET' && !req.headers.origin) || !isAllowedClientOrigin(req.headers.origin, req.headers.host)) {
     sendClientSettingsJson(res, 403, { success: false, error: 'Client origin is not allowed' });
     return;
   }

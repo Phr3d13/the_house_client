@@ -106,7 +106,7 @@ test('conversation UI restores canonical messages and durable partial-turn check
 });
 
 test('live turn output is anchored to its canonical user message', () => {
-  assert.match(client, /payload\.data\?\.user_message\) renderMessage\(payload\.data\.user_message\)/);
+  assert.match(client, /if \(payload\.data\?\.user_message\) \{[\s\S]*?renderMessage\(payload\.data\.user_message\);[\s\S]*?\}/);
   assert.match(client, /userMessageId: payload\.data\?\.user_message\?\.id \|\| payload\.user_message_id/);
   assert.match(client, /turn\.user_message_id \|\| null/);
   assert.match(client, /data-stream-user-message-id/);

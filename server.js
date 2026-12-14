@@ -37,7 +37,8 @@ const CLIENT_ALLOWED_ORIGINS = new Set(
 );
 
 function isLoopbackBindHost(host) {
-  const value = typeof host === 'string' ? host.toLowerCase().replace(/^\\[|\\]$/g, '') : '';
+  const raw = typeof host === 'string' ? host.toLowerCase() : '';
+  const value = raw.startsWith('[') && raw.endsWith(']') ? raw.slice(1, -1) : raw;
   if (value === 'localhost' || value === '::1') return true;
   if (isIP(value) === 4) return value.startsWith('127.');
   return false;

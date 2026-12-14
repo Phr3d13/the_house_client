@@ -256,7 +256,9 @@ test('chat scroll-follow behavior preserves reader position and exposes an expli
 });
 
 test('provider uncertainty detail is anchored to its originating partial-turn bubble, not appended at feed bottom', () => {
-  const notice = client.match(/function showUncertainTurnNotice\(turn\)[\s\S]*?\n}\n\n\/\*\*/)?.[0] || '';
+  const noticeStart = client.indexOf('function showUncertainTurnNotice(turn)');
+  const noticeEnd = client.indexOf('\n}', noticeStart) + 2;
+  const notice = client.slice(noticeStart, noticeEnd);
   assert.match(notice, /restoreDurableTurnStream/);
   assert.match(notice, /renderLiveStream\(stream\)/);
   assert.doesNotMatch(notice, /showSystemMessage/);

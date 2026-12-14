@@ -236,6 +236,7 @@ async function verifyHouseOwnerSession(req) {
       resolve(value);
     };
     const upstream = apiTransport.request({
+      ...API_TLS_OPTIONS,
       protocol: API_TARGET.protocol,
       hostname: API_TARGET.hostname,
       port: API_TARGET.port || (API_TARGET.protocol === 'https:' ? 443 : 80),

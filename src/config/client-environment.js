@@ -280,5 +280,7 @@ export function loadClientConfiguration(options = {}) {
   for (const [key, value] of Object.entries(settings)) {
     if (env[key] === undefined || env[key] === '') env[key] = String(value);
   }
+  // server.js consumes a canonical boolean environment value.
+  env.CLIENT_TLS_ENABLED = String(settings.CLIENT_TLS_ENABLED);
   return { settingsPath, directoryPath, get, update, settings };
 }

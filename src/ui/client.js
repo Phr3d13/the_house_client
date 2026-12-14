@@ -2804,6 +2804,11 @@ async function sendMessage() {
         });
         const result = await response.json();
         if (!response.ok || !result.success) {
+            if (result.code === "PROVIDER_OUTCOME_UNCERTAIN") {
+                optimisticElement?.remove();
+                showSystemMessage(result.error || "This resident has an unresolved provider outcome. An owner must review it before another prompt can be sent.");
+                return;
+            }
             throw new Error(result.error || `House could not accept the message: ${response.status}`);
         }
 
@@ -2909,12 +2914,22 @@ async function cancelActiveTurn() {
             throw new Error(result.error || `House could not stop the turn: ${response.status}`);
         }
         activeTurnId = null;
+        activeTurnOutcomeUncertain = false;
         if (result.data?.outcome_uncertain) {
-            // The canonical snapshot below restores the uncertainty detail
-            // inside this turn's partial-response bubble, not at feed bottom.
-            activeTurnOutcomeUncertain = true;
+            showSystemMessage(currentAccessRole === "user"
+                ? "House stopped the local response, but Ollama did not confirm that backend generation stopped. The resident is paused and new prompts are blocked until an owner reviews the provider outcome in Admin → Recovery."
+                : "House stopped the local response, but the provider did not confirm that backend generation stopped. The resident is paused; review the provider outcome in the resident Recovery panel before sending another prompt.");
+            if (currentAccessRole !== "user") {
+                await Promise.all([
+                    refreshResidentWorkRecovery(selectedResidentId).catch(error =>
+                        console.warn("Provider recovery refresh failed:", error.message)),
+                    refreshResidentLifecycles().catch(error =>
+                        console.warn("Resident lifecycle refresh failed:", error.message)),
+                ]);
+                residentWorkRecoveryOpen.add(selectedResidentId);
+                renderResidentList();
+            }
         } else {
-            activeTurnOutcomeUncertain = false;
             showSystemMessage("The resident's response was stopped.");
         }
         updateTurnControls();
@@ -3629,7 +3644,10 @@ function connectHouseEventStream() {
         if (payload.resident_id !== selectedResidentId ||
             payload.conversation_id !== activeConversationId) return;
         liveResidentActivity.delete(payload.resident_id);
-        activeTurnOutcomeUncertain = true;
+        // The local House execution has drained. Provider uncertainty remains
+        // in the durable recovery record, not as a still-active Stop control.
+        activeTurnId = null;
+        activeTurnOutcomeUncertain = false;
         setResidentThinking(false);
         updateTurnControls();
         void syncConversationState();

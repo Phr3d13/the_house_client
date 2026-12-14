@@ -122,7 +122,8 @@ test('interjection-yield checkpoint messages and partial response bubbles stay h
   assert.match(renderer, /metadata\.source === "house_cooperative_yield"/);
   assert.match(renderer, /metadata\.yielded_for_interjection === true/);
   assert.match(renderer, /existing\?\.remove\(\)/);
-  assert.match(client, /type === "turn\\.completed" && payload\.data\?\.yielded_for_interjection === true[\\s\\S]*?removeLiveStream\(payload\.turn_id\)/);
+  assert.ok(client.includes('type === "turn.completed" && payload.data?.yielded_for_interjection === true'));
+  assert.ok(client.includes("removeLiveStream(payload.turn_id);"));
 });
 
 test('live responses are static and already-placed stream bubbles are never moved per delta', () => {

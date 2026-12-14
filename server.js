@@ -3,6 +3,7 @@ import { isIP } from 'node:net';
 import { watch } from 'node:fs';
 import { createHash } from 'node:crypto';
 import https from 'node:https';
+import { rootCertificates } from 'node:tls';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,10 @@ const __dirname = path.dirname(__filename);
 const PORT = Number.parseInt(process.env.CLIENT_PORT || '9008', 10);
 const HOST = process.env.CLIENT_HOST || '127.0.0.1';
 const API_TARGET = new URL(process.env.HOUSE_API_URL || 'http://127.0.0.1:8000');
+const HOUSE_API_CA_FILE = process.env.HOUSE_API_CA_FILE || null;
+const API_TLS_OPTIONS = API_TARGET.protocol === 'https:' && HOUSE_API_CA_FILE
+  ? { ca: [...rootCertificates, await fs.readFile(HOUSE_API_CA_FILE)] }
+  : {};
 const CLIENT_TLS_KEY_FILE = process.env.CLIENT_TLS_KEY_FILE || null;
 const CLIENT_TLS_CERT_FILE = process.env.CLIENT_TLS_CERT_FILE || null;
 const CLIENT_TLS_ENABLED = process.env.CLIENT_TLS_ENABLED === 'true';
@@ -180,6 +185,7 @@ function proxyApiRequest(req, res) {
     if (upstream && !upstream.destroyed) upstream.destroy();
   };
   const upstream = apiTransport.request({
+    ...API_TLS_OPTIONS,
     protocol: API_TARGET.protocol,
     hostname: API_TARGET.hostname,
     port: API_TARGET.port || (API_TARGET.protocol === 'https:' ? 443 : 80),

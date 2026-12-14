@@ -1926,7 +1926,7 @@ async function loadConversationHistory(conversationId, revision = residentSelect
         if (messages.length === 0) {
             showEmptyState("This conversation is empty. Send a message to begin.");
         } else {
-            renderConversationMessages(messages, state.tool_calls || []);
+            renderConversationMessages(messages, state.tool_calls || [], state.turn_timings || []);
         }
         restoreConversationStreamCheckpoints(state, residentId);
         const uncertainPartialTurn = (state.partial_turns || []).find(turn => turn.outcome_uncertain && turn.error);
@@ -2006,7 +2006,7 @@ async function syncConversationState() {
         const state = stateResult.data || {};
         conversationParticipants = Array.isArray(state.participants) ? state.participants : [];
         renderConversationToolbar();
-        renderConversationMessages(state.messages || [], state.tool_calls || []);
+        renderConversationMessages(state.messages || [], state.tool_calls || [], state.turn_timings || []);
         if (currentAccessRole !== "user") await loadResidentVisualIdentity(residentId, revision);
         const activeTurn = (state.active_turns || []).find(turn => ["pending", "running"].includes(turn.status)) || null;
         if (activeTurn?.error) showUncertainTurnNotice(activeTurn);
@@ -2376,6 +2376,16 @@ function renderMessage(message) {
     else contentDiv.textContent = message.content;
 
     messageDiv.appendChild(contentDiv);
+    const completedTurnTiming = message.role === "assistant"
+        ? getHouseTurnTimingForAssistantMessage(message.id) : null;
+    if (completedTurnTiming?.finished_at) {
+        const duration = document.createElement("div");
+        duration.className = "message-turn-duration";
+        duration.setAttribute("aria-label", "House-recorded turn duration");
+        duration.textContent = `Elapsed ${formatPromptElapsedDuration(completedTurnTiming.elapsed_ms)}`;
+        duration.title = "Final elapsed duration recorded by The House.";
+        messageDiv.appendChild(duration);
+    }
     // A canonical user message can replace its optimistic bubble after the
     // turn's live placeholder already exists. Insert it before that placeholder.
     const followingStream = message.id
@@ -2388,7 +2398,7 @@ function renderMessage(message) {
             if (stream.userMessageId === message.id) renderLiveStream(stream);
         }
     }
-    if (message.id) updatePromptElapsedTicker(message.id);
+    if (message.id) updateTurnElapsedDisplay(message.id);
     scrollToBottom();
 }
 
@@ -2396,7 +2406,8 @@ function renderMessage(message) {
  * Render the canonical message sequence, then place persisted tool-use notices
  * immediately after the user message that initiated each House turn.
  */
-function renderConversationMessages(messages, toolCalls = []) {
+function renderConversationMessages(messages, toolCalls = [], turnTimings = []) {
+    for (const timing of turnTimings) applyHouseTurnTiming(timing);
     for (const message of messages) renderMessage(message);
     for (const call of toolCalls) renderToolCallNotice(call);
 }
@@ -2543,10 +2554,10 @@ function setResidentThinking(active, activity = "thinking") {
     }
 
     if (active && indicator) {
-        const messageId = activePromptByResident.get(selectedResidentId);
+        const messageId = activeTurnMessageByResident.get(selectedResidentId);
         if (messageId) {
             indicator.dataset.userMessageId = messageId;
-            updatePromptElapsedTicker(messageId);
+            updateTurnElapsedDisplay(messageId);
         } else {
             delete indicator.dataset.userMessageId;
         }
@@ -2695,7 +2706,6 @@ async function sendMessage() {
         conversation_id: targetConversationId,
         created_at: new Date(promptStartedAt).toISOString()
     };
-    registerPromptElapsedTicker(optimisticMessage.id, promptStartedAt, targetResidentId);
     renderMessage(optimisticMessage);
     const optimisticElement = chatContainer.lastElementChild;
     messageInput.value = "";
@@ -2748,9 +2758,6 @@ async function sendMessage() {
         const turn = result.data || {};
         const canonicalTurn = turn.turn || null;
         const turnStatus = turn.status || canonicalTurn?.status || "unknown";
-        if (["completed", "failed", "cancelled", "interrupted", "stored"].includes(turnStatus)) {
-            finishPromptElapsedTicker(optimisticMessage.id);
-        }
         activeTurnId = turnStatus === "running"
             ? (canonicalTurn?.id || turn.id || optimisticMessage.id)
             : null;
@@ -2846,9 +2853,6 @@ async function cancelActiveTurn() {
             throw new Error(result.error || `House could not stop the turn: ${response.status}`);
         }
         activeTurnId = null;
-        if (!result.data?.outcome_uncertain) {
-            finishPromptElapsedTicker(liveTurnStreams.get(turnId)?.userMessageId);
-        }
         if (result.data?.outcome_uncertain) {
             // The canonical snapshot below restores the uncertainty detail
             // inside this turn's partial-response bubble, not at feed bottom.
@@ -3061,14 +3065,15 @@ function renderLiveStreamNow(stream) {
                 }
                 status.dataset.userMessageId = stream.userMessageId || "";
                 const timerState = stream.userMessageId
-                    ? promptElapsedTimers.get(stream.userMessageId) : null;
+                    ? turnTimingsByUserMessage.get(stream.userMessageId) : null;
                 if (elapsedLabel) {
                     elapsedLabel.textContent = timerState
-                        ? `Elapsed ${formatPromptElapsedDuration((timerState.endedAt || Date.now()) - timerState.startedAt)}`
+                        ? `Elapsed ${formatPromptElapsedDuration(timerState.elapsed_ms)}`
                         : "";
-                    elapsedLabel.hidden = !isLatest || !timerState;
+                    elapsedLabel.hidden = !isLatest || !timerState || Boolean(timerState.finished_at);
                 }
                 status.hidden = !isLatest;
+                if (timerState?.finished_at) pinHouseTurnElapsed(timerState);
             }
             if (detail) {
                 detail.textContent = isLatest ? (stream.outcomeNotice || "") : "";
@@ -3124,6 +3129,7 @@ function renderActiveStreamsForResident(residentId) {
  */
 function restoreDurableTurnStream(turn, residentId, conversationId = activeConversationId) {
     if (!turn || typeof turn.id !== "string") return null;
+    applyHouseTurnTiming(turn);
     const stream = getOrCreateLiveStream({
         turn_id: turn.id,
         resident_id: residentId,
@@ -3150,19 +3156,6 @@ function restoreDurableTurnStream(turn, residentId, conversationId = activeConve
     }
 
     const active = ["pending", "running"].includes(turn.status);
-    if (typeof turn.user_message_id === "string") {
-        if (active) {
-            const promptElement = Array.from(chatContainer.querySelectorAll(".message.user[data-message-id]"))
-                .find(element => element.dataset.messageId === turn.user_message_id);
-            registerPromptElapsedTicker(
-                turn.user_message_id,
-                promptElement?.dataset.createdAt || turn.started_at || turn.created_at || Date.now(),
-                turn.resident_id || residentId
-            );
-        } else {
-            finishPromptElapsedTicker(turn.user_message_id);
-        }
-    }
     const terminalAlreadyObserved = ["completed", "failed", "cancelled", "interrupted"]
         .includes(stream.terminalStatus);
     if (active && !terminalAlreadyObserved) {
@@ -3353,13 +3346,18 @@ function connectHouseEventStream() {
         let payload;
         try { payload = JSON.parse(event.data); } catch { return; }
         if (!payload?.resident_id || !payload?.turn_id) return;
+        applyHouseTurnTiming({
+            ...(payload.data || {}),
+            turn_id: payload.turn_id,
+            resident_id: payload.resident_id,
+            user_message_id: payload.user_message_id || payload.data?.user_message?.id || null,
+        });
         updateResidentLiveActivity(payload.resident_id, "thinking");
         if (payload.resident_id !== selectedResidentId ||
             payload.conversation_id !== activeConversationId) return;
         // The canonical user message is included in turn.started so receivers
         // can render it before activity even while history refresh is pending.
         if (payload.data?.user_message) {
-            registerPromptElapsedForMessage(payload.data?.user_message, payload.resident_id);
             renderMessage(payload.data.user_message);
         }
         liveResidentActivity.set(payload.resident_id, "thinking");
@@ -3381,7 +3379,14 @@ function connectHouseEventStream() {
         let payload;
         try { payload = JSON.parse(event.data); } catch { return; }
         if (!payload?.resident_id) return;
+        applyHouseTurnTiming({
+            ...(payload.data || {}),
+            turn_id: payload.turn_id,
+            resident_id: payload.resident_id,
+            user_message_id: payload.user_message_id || null,
+        });
         const status = payload.data?.status;
+        if (payload.data?.timer_tick || !status) return;
         const activity = ({
             waiting_for_resident_slot: "waiting_for_resident_slot",
             waiting_for_model_slot: "waiting_for_model_slot",
@@ -3499,6 +3504,12 @@ function connectHouseEventStream() {
     source.addEventListener("turn.uncertain", event => {
         let payload;
         try { payload = JSON.parse(event.data); } catch { return; }
+        applyHouseTurnTiming({
+            ...(payload.data || {}),
+            turn_id: payload.turn_id,
+            resident_id: payload.resident_id,
+            user_message_id: payload.user_message_id || null,
+        });
         updateResidentLiveActivity(payload.resident_id, "outcome_uncertain");
         showUncertainTurnNotice({
             id: payload.turn_id,
@@ -3523,6 +3534,12 @@ function connectHouseEventStream() {
         source.addEventListener(type, event => {
             let payload;
             try { payload = JSON.parse(event.data); } catch { return; }
+            applyHouseTurnTiming({
+                ...(payload.data || {}),
+                turn_id: payload.turn_id,
+                resident_id: payload.resident_id,
+                user_message_id: payload.user_message_id || null,
+            });
             liveResidentActivity.delete(payload.resident_id);
             updateResidentLiveActivity(payload.resident_id, null);
             if (payload.resident_id === selectedResidentId &&
@@ -3534,9 +3551,6 @@ function connectHouseEventStream() {
                 setResidentThinking(false);
             }
             const stream = liveTurnStreams.get(payload.turn_id);
-            if (type === "turn.completed" || type === "turn.cancelled") {
-                finishPromptElapsedTicker(stream?.userMessageId || payload.user_message_id || payload.data?.user_message?.id);
-            }
             if (type !== "turn.completed" && stream?.text) {
                 stream.active = false;
                 stream.terminalStatus = type === "turn.cancelled" ? "cancelled" : "failed";

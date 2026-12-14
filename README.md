@@ -84,6 +84,8 @@ The client does not connect to Letta directly. House remains authoritative for r
 By default, the client listens only on `127.0.0.1`. For direct Node.js HTTPS on a trusted LAN, provide both TLS files, bind to `0.0.0.0`, and list each exact browser origin in `CLIENT_ALLOWED_ORIGINS`. For example:
 
 ```bash
+NODE_EXTRA_CA_CERTS="$HOME/.config/the-house/tls/ca.crt.pem" \
+HOUSE_API_URL="https://127.0.0.1:8000" \
 CLIENT_HOST=0.0.0.0 \
 CLIENT_TLS_KEY_FILE="$HOME/.config/the-house/tls/server.key.pem" \
 CLIENT_TLS_CERT_FILE="$HOME/.config/the-house/tls/server.crt.pem" \
@@ -91,4 +93,4 @@ CLIENT_ALLOWED_ORIGINS="https://archlinux:9008,https://192.168.0.183:9008,https:
 npm start
 ```
 
-The client adds the `Secure` attribute to proxied session cookies whenever its browser-facing listener uses HTTPS. The API proxy still talks to the House server over loopback by default. Do not expose this development proxy to an untrusted network; configure firewall and router access separately.
+The example assumes the House server on port 8000 is also using the same certificate for HTTPS. `NODE_EXTRA_CA_CERTS` lets this Node.js proxy trust the private CA when it connects to `https://127.0.0.1:8000`. When the House API remains plain HTTP on loopback, omit `NODE_EXTRA_CA_CERTS` and `HOUSE_API_URL` to use the default. The client adds the `Secure` attribute to proxied session cookies whenever its browser-facing listener uses HTTPS. Do not expose this development proxy to an untrusted network; configure firewall and router access separately.

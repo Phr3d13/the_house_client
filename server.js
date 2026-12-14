@@ -212,6 +212,126 @@ function proxyApiRequest(req, res) {
   req.pipe(upstream);
 }
 
+async function verifyHouseOwnerSession(req) {
+  const houseCookie = rewriteClientSessionCookiesForHouse(req.headers.cookie || '');
+  if (!houseCookie) return false;
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = value => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    const upstream = apiTransport.request({
+      protocol: API_TARGET.protocol,
+      hostname: API_TARGET.hostname,
+      port: API_TARGET.port || (API_TARGET.protocol === 'https:' ? 443 : 80),
+      method: 'GET',
+      path: '/api/auth/session',
+      headers: {
+        host: API_TARGET.host,
+        cookie: houseCookie,
+        origin: API_TARGET.origin,
+        accept: 'application/json',
+      },
+    }, response => {
+      let body = '';
+      response.setEncoding('utf8');
+      response.on('data', chunk => {
+        body += chunk;
+        if (body.length > 16 * 1024) response.destroy();
+      });
+      response.on('end', () => {
+        try {
+          const session = JSON.parse(body);
+          finish(response.statusCode === 200 &&
+            session?.data?.authenticated === true && session?.data?.role === 'owner');
+        } catch {
+          finish(false);
+        }
+      });
+      response.on('error', () => finish(false));
+    });
+    upstream.setTimeout(5000, () => upstream.destroy(new Error('House owner-session check timed out')));
+    upstream.on('error', () => finish(false));
+    upstream.end();
+  });
+}
+
+function sendClientSettingsJson(res, statusCode, body) {
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(JSON.stringify(body));
+}
+
+async function readClientSettingsBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 16 * 1024) {
+      const error = new Error('Client settings request body exceeds 16 KiB');
+      error.statusCode = 413;
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+  if (!size) return {};
+  try {
+    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      throw new Error('Client settings must be a JSON object');
+    }
+    return value;
+  } catch (error) {
+    error.statusCode = 400;
+    throw error;
+  }
+}
+
+async function handleClientSettingsRequest(req, res) {
+  if (!['GET', 'PATCH'].includes(req.method)) {
+    sendClientSettingsJson(res, 405, { success: false, error: 'Method not allowed' });
+    return;
+  }
+  if ((req.method !== 'GET' && !req.headers.origin) || !isAllowedClientOrigin(req.headers.origin)) {
+    sendClientSettingsJson(res, 403, { success: false, error: 'Client origin is not allowed' });
+    return;
+  }
+  if (!(await verifyHouseOwnerSession(req))) {
+    sendClientSettingsJson(res, 403, {
+      success: false,
+      error: 'Standalone client settings require an authenticated House owner session.',
+    });
+    return;
+  }
+  if (req.method === 'GET') {
+    try {
+      sendClientSettingsJson(res, 200, { success: true, data: clientConfiguration.get() });
+    } catch (error) {
+      sendClientSettingsJson(res, 500, { success: false, error: error.message });
+    }
+    return;
+  }
+  try {
+    const updates = await readClientSettingsBody(req);
+    const settings = clientConfiguration.update(updates);
+    sendClientSettingsJson(res, 200, {
+      success: true,
+      data: settings,
+      restart_required: true,
+    });
+  } catch (error) {
+    sendClientSettingsJson(res, error.statusCode || 400, {
+      success: false,
+      error: error.message || 'Could not save standalone client settings',
+    });
+  }
+}
+
 const requestHandler = async (req, res) => {
   let pathname;
   try {
@@ -219,6 +339,11 @@ const requestHandler = async (req, res) => {
   } catch {
     res.writeHead(400);
     res.end('Bad request');
+    return;
+  }
+
+  if (pathname === '/api/client/settings') {
+    await handleClientSettingsRequest(req, res);
     return;
   }
 

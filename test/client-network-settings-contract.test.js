@@ -16,11 +16,13 @@ test('standalone client persists startup network settings outside browser storag
   assert.doesNotMatch(client, /localStorage\.(?:getItem|setItem).*CLIENT_/);
 });
 
-test('standalone listener settings endpoint verifies the House owner session', () => {
+test('standalone listener settings distinguishes owner, human-user, and loopback bootstrap access', () => {
   assert.match(server, /pathname === '\/api\/client\/settings'/);
-  assert.match(server, /verifyHouseOwnerSession\(req\)/);
-  assert.match(server, /session\?\.data\?\.authenticated === true &&/);
-  assert.match(server, /session\?\.data\?\.role === 'owner'/);
+  assert.match(server, /getHouseSessionRole\(req\)/);
+  assert.match(server, /session\?\.data\?\.authenticated === true/);
+  assert.match(server, /\['owner', 'user'\]\.includes\(session\?\.data\?\.role\)/);
+  assert.match(server, /houseSessionRole === 'user'/);
+  assert.match(server, /houseSessionRole !== 'owner'/);
   assert.match(server, /rewriteClientSessionCookiesForHouse\(req\.headers\.cookie/);
   assert.match(server, /parsed\.host\.toLowerCase\(\) === requestHost\.toLowerCase\(\)/);
   assert.match(server, /restart_required: true/);
@@ -41,10 +43,10 @@ test('standalone client exposes startup listener, TLS, upstream, and origin cont
   assert.match(html, /TLS private-key contents never leave the server/);
 });
 
-
 test('loopback can bootstrap client settings when House Core is unreachable; remote settings still require an owner session', () => {
   assert.match(server, /function isLoopbackClientRequest\(req\)/);
-  assert.match(server, /if \(!isLoopbackClientRequest\(req\) && !\(await verifyHouseOwnerSession\(req\)\)\)/);
+  assert.ok(server.includes("if ((loopbackRequest && houseSessionRole === 'user') ||"));
+  assert.ok(server.includes("(!loopbackRequest && houseSessionRole !== 'owner'))"));
   assert.match(client, /function isLoopbackClientPage\(\)/);
   assert.match(client, /currentAccessRole === null && isLoopbackClientPage\(\)/);
 });

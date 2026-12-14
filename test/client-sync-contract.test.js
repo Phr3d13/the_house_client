@@ -254,3 +254,17 @@ test('chat scroll-follow behavior preserves reader position and exposes an expli
   assert.match(client, /function scrollToBottom\(\{ force = false \} = \{\}\)/);
   assert.match(html, /id="backToBottomBtn"/);
 });
+
+test('provider uncertainty detail is anchored to its originating partial-turn bubble, not appended at feed bottom', () => {
+  const notice = client.match(/function showUncertainTurnNotice\(turn\)[\s\S]*?\n}\n\n\/\*\*/)?.[0] || '';
+  assert.match(notice, /restoreDurableTurnStream/);
+  assert.match(notice, /renderLiveStream\(stream\)/);
+  assert.doesNotMatch(notice, /showSystemMessage/);
+  assert.match(client, /stream\.outcomeNotice = turnOutcomeNotice\(turn\)/);
+  assert.match(client, /detail\.className = "live-message-detail"/);
+  assert.match(client, /detail\.textContent = isLatest \? \(stream\.outcomeNotice \|\| ""\) : ""/);
+  assert.match(client, /stream\.active \|\| stream\.text \|\| stream\.outcomeNotice/);
+  const uncertainHandler = client.match(/source\.addEventListener\("turn\.uncertain", event => \{[\s\S]*?\n    \}\);/)?.[0] || '';
+  assert.match(uncertainHandler, /showUncertainTurnNotice/);
+  assert.doesNotMatch(uncertainHandler, /showSystemMessage/);
+});

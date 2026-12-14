@@ -121,7 +121,6 @@ let activeTurnId = null;
 let activeTurnOutcomeUncertain = false;
 let isCancellingTurn = false;
 let runtimeRecoveryStatus = 'none';
-const reportedUncertainTurnErrors = new Set();
 
 // Browser/client lifecycle: compare this page's embedded source fingerprint
 // with the server's current fingerprint and reload only when no resident turn
@@ -2030,16 +2029,26 @@ function showSystemMessage(text) {
  * House's local turn is terminal once the runtime unwinds, but the provider may
  * not acknowledge cancellation. The owner must review before continuing.
  */
-function showUncertainTurnNotice(turn) {
-    if (!turn || !["running", "interrupted"].includes(turn.status) || !turn.error) return;
-    const key = `${turn.id || turn.user_message_id || "unknown"}:${turn.error}`;
-    if (reportedUncertainTurnErrors.has(key)) return;
-    reportedUncertainTurnErrors.add(key);
+function turnOutcomeNotice(turn) {
     const detail = turn.status === "interrupted"
         ? "House has stopped processing this turn, but the inference provider did not confirm backend cancellation. Treat the provider outcome as uncertain; review the interrupted work before continuing."
         : "The resident's turn is unresolved. The runtime may still be working; do not resend this message until the turn is checked.";
-    showSystemMessage(`${detail} Runtime detail: ${turn.error}`);
+    return `${detail} Runtime detail: ${turn.error}`;
 }
+
+function showUncertainTurnNotice(turn) {
+    if (!turn || !["running", "interrupted"].includes(turn.status) || !turn.error) return;
+    const stream = restoreDurableTurnStream(
+        turn,
+        turn.resident_id || selectedResidentId,
+        turn.conversation_id || activeConversationId,
+    );
+    if (!stream) return;
+    stream.error = turn.error;
+    stream.outcomeNotice = turnOutcomeNotice(turn);
+    renderLiveStream(stream);
+}
+
 
 /**
  * Send a message to the selected resident
@@ -2279,9 +2288,9 @@ async function cancelActiveTurn() {
         }
         activeTurnId = null;
         if (result.data?.outcome_uncertain) {
+            // The canonical snapshot below restores the uncertainty detail
+            // inside this turn's partial-response bubble, not at feed bottom.
             activeTurnOutcomeUncertain = true;
-            showSystemMessage(result.data.message ||
-                "House stopped processing this turn, but the inference provider did not confirm backend cancellation. Its resource usage may continue; the turn remains marked uncertain.");
         } else {
             activeTurnOutcomeUncertain = false;
             showSystemMessage("The resident's response was stopped.");
@@ -2418,7 +2427,9 @@ function renderLiveStream(stream) {
         content.className = "message-content";
         const status = document.createElement("div");
         status.className = "live-message-status";
-        message.append(content, status);
+        const detail = document.createElement("div");
+        detail.className = "live-message-detail";
+        message.append(content, status, detail);
         stream.elements.push(message);
     }
 
@@ -2439,6 +2450,7 @@ function renderLiveStream(stream) {
         }
         const content = message.querySelector(".message-content");
         const status = message.querySelector(".live-message-status");
+        const detail = message.querySelector(".live-message-detail");
         if (item.kind === "tool") {
             const capability = String(item.notice.capability || "unknown capability");
             const label = item.notice.status === "succeeded"
@@ -2450,12 +2462,20 @@ function renderLiveStream(stream) {
                         : `Jarvis did not execute ${capability}.`;
             if (content) content.textContent = label;
             if (status) status.hidden = true;
+            if (detail) {
+                detail.textContent = "";
+                detail.hidden = true;
+            }
         } else {
             if (content) renderMarkdown(content, item.text);
+            const isLatest = item.index === stream.segments.length - 1;
             if (status) {
-                const isLatest = item.index === stream.segments.length - 1;
                 status.textContent = isLatest ? stream.statusLabel : "";
                 status.hidden = !isLatest;
+            }
+            if (detail) {
+                detail.textContent = isLatest ? (stream.outcomeNotice || "") : "";
+                detail.hidden = !isLatest || !stream.outcomeNotice;
             }
         }
     });
@@ -2488,7 +2508,7 @@ function renderActiveStreamsForResident(residentId) {
     for (const stream of liveTurnStreams.values()) {
         if (stream.residentId === residentId &&
             stream.conversationId === activeConversationId &&
-            (stream.active || stream.text)) renderLiveStream(stream);
+            (stream.active || stream.text || stream.outcomeNotice)) renderLiveStream(stream);
     }
 }
 
@@ -2552,7 +2572,13 @@ function restoreDurableTurnStream(turn, residentId, conversationId = activeConve
             cancelled: "Response stopped · partial output preserved",
         })[turn.status] || "Partial response preserved";
     }
-    if (turn.error) stream.error = turn.error;
+    if (turn.error && ["running", "interrupted"].includes(turn.status)) {
+        stream.error = turn.error;
+        stream.outcomeNotice = turnOutcomeNotice(turn);
+    } else {
+        stream.outcomeNotice = "";
+        if (!turn.error) stream.error = null;
+    }
     return stream;
 }
 
@@ -2849,23 +2875,21 @@ function connectHouseEventStream() {
         let payload;
         try { payload = JSON.parse(event.data); } catch { return; }
         updateResidentLiveActivity(payload.resident_id, "outcome_uncertain");
-        const stream = liveTurnStreams.get(payload.turn_id);
-        if (stream?.text) {
-            stream.active = false;
-            stream.terminalStatus = "uncertain";
-            stream.statusLabel = "Turn outcome uncertain · partial output preserved";
-            stream.error = payload.data?.error || null;
-            renderLiveStream(stream);
-        } else {
-            removeLiveStream(payload.turn_id);
-        }
+        showUncertainTurnNotice({
+            id: payload.turn_id,
+            resident_id: payload.resident_id,
+            conversation_id: payload.conversation_id,
+            user_message_id: payload.user_message_id || null,
+            status: "interrupted",
+            outcome_uncertain: true,
+            error: payload.data?.error ||
+                "The inference provider did not confirm backend cancellation.",
+        });
         if (payload.resident_id !== selectedResidentId ||
             payload.conversation_id !== activeConversationId) return;
         liveResidentActivity.delete(payload.resident_id);
         activeTurnOutcomeUncertain = true;
         setResidentThinking(false);
-        showSystemMessage(payload.data?.error ||
-            "House stopped processing this turn, but the inference provider did not confirm backend cancellation. The turn remains marked uncertain.");
         updateTurnControls();
         void syncConversationState();
     });

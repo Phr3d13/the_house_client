@@ -67,11 +67,11 @@ test('human user sessions apply the active palette without receiving owner propo
   const loaderStart = client.indexOf('async function loadResidentVisualIdentity(');
   const loaderEnd = client.indexOf('function renderPaletteReviewCard(', loaderStart);
   const loader = client.slice(loaderStart, loaderEnd);
-  assert.match(loader, /if \\(!residentId\\) return;/);
-  assert.match(loader, /applyResidentPalette\\(identity\\.active_palette\\)/);
-  assert.match(loader, /currentAccessRole === \\"user\\" \\? \\[\\] :/);
-  assert.doesNotMatch(loader, /if \\(currentAccessRole === \\"user\\"\\) return/);
-  assert.doesNotMatch(client, /if \\(currentAccessRole !== \\"user\\"\\) await loadResidentVisualIdentity/);
+  assert.ok(loader.includes('if (!residentId) return;'));
+  assert.ok(loader.includes('applyResidentPalette(identity.active_palette)'));
+  assert.ok(loader.includes('currentAccessRole === "user" ? []'));
+  assert.ok(!loader.includes('if (currentAccessRole === "user") return;'));
+  assert.ok(!client.includes('if (currentAccessRole !== "user") await loadResidentVisualIdentity'));
 });
 test('user mode skips owner-only recovery, resource telemetry, and approval polling', () => {
   assert.match(client, /if \(currentAccessRole !== "user"\) await syncRuntimeRecovery\(residentId\)/);

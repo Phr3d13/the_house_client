@@ -29,8 +29,11 @@ const CLIENT_ALLOWED_ORIGINS = new Set(
     .filter(Boolean)
     .map(value => {
       const parsed = new URL(value);
-      if (parsed.origin !== value || !['http:', 'https:'].includes(parsed.protocol)) {
-        throw new Error('CLIENT_ALLOWED_ORIGINS entries must be exact origins, such as https://archlinux:9008');
+      if (parsed.origin !== value || parsed.port !== String(PORT) ||
+          !['http:', 'https:'].includes(parsed.protocol) ||
+          (CLIENT_TLS_KEY_FILE && parsed.protocol !== 'https:')) {
+        throw new Error('CLIENT_ALLOWED_ORIGINS entries must be exact origins on CLIENT_PORT' +
+          (CLIENT_TLS_KEY_FILE ? ' using https:' : '') + ', such as https://archlinux:9008');
       }
       return parsed.origin;
     }),

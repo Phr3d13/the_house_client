@@ -2181,6 +2181,7 @@ function renderMarkdown(container, source) {
  * after a page refresh from the persisted user-message timestamp.
  */
 const promptElapsedTimers = new Map();
+const activePromptByResident = new Map();
 let promptElapsedInterval = null;
 
 function formatPromptElapsedDuration(milliseconds) {
@@ -2197,24 +2198,19 @@ function formatPromptElapsedDuration(milliseconds) {
 function updatePromptElapsedTicker(messageId) {
     const state = promptElapsedTimers.get(messageId);
     if (!state) return;
-    const message = Array.from(chatContainer.querySelectorAll(".message.user[data-message-id]"))
-        .find(element => element.dataset.messageId === messageId);
-    if (!message) return;
+    const elapsed = `Elapsed ${formatPromptElapsedDuration((state.endedAt || Date.now()) - state.startedAt)}`;
 
-    let ticker = message.querySelector(".prompt-elapsed");
-    if (!ticker) {
-        ticker = document.createElement("div");
-        ticker.className = "prompt-elapsed";
-        ticker.setAttribute("aria-live", "off");
-        ticker.style.cssText = "margin-top:7px;color:var(--house-muted,#999);font-size:.72rem;font-variant-numeric:tabular-nums;line-height:1.25;";
-        message.appendChild(ticker);
+    for (const status of chatContainer.querySelectorAll(".live-message-status[data-user-message-id]")) {
+        if (status.dataset.userMessageId !== messageId) continue;
+        const ticker = status.querySelector(".live-message-elapsed");
+        if (ticker) ticker.textContent = elapsed;
     }
 
-    const elapsed = formatPromptElapsedDuration((state.endedAt || Date.now()) - state.startedAt);
-    ticker.textContent = `Elapsed ${elapsed}`;
-    ticker.title = state.endedAt
-        ? `Turn finished after ${elapsed}.`
-        : "Elapsed since this prompt was submitted, including queueing and generation time.";
+    const indicator = chatContainer.querySelector(".resident-thinking[data-user-message-id]");
+    if (indicator?.dataset.userMessageId === messageId) {
+        const ticker = indicator.querySelector(".resident-thinking-elapsed");
+        if (ticker) ticker.textContent = elapsed;
+    }
 }
 
 function tickPromptElapsedTimers() {
@@ -2229,7 +2225,7 @@ function tickPromptElapsedTimers() {
     }
 }
 
-function registerPromptElapsedTicker(messageId, startedAt = Date.now()) {
+function registerPromptElapsedTicker(messageId, startedAt = Date.now(), residentId = null) {
     if (typeof messageId !== "string" || !messageId) return;
     const parsedStart = typeof startedAt === "number" ? startedAt : Date.parse(startedAt);
     const safeStart = Number.isFinite(parsedStart) ? parsedStart : Date.now();
@@ -2237,10 +2233,15 @@ function registerPromptElapsedTicker(messageId, startedAt = Date.now()) {
     if (existing) {
         if (!existing.endedAt) existing.startedAt = Math.min(existing.startedAt, safeStart);
     } else {
-        promptElapsedTimers.set(messageId, { startedAt: safeStart, endedAt: null });
+        promptElapsedTimers.set(messageId, { startedAt: safeStart, endedAt: null, residentId });
+    }
+    const timerState = promptElapsedTimers.get(messageId);
+    if (typeof residentId === "string" && residentId) {
+        timerState.residentId = residentId;
+        activePromptByResident.set(residentId, messageId);
     }
     updatePromptElapsedTicker(messageId);
-    if (!promptElapsedTimers.get(messageId).endedAt && !promptElapsedInterval) {
+    if (!timerState.endedAt && !promptElapsedInterval) {
         promptElapsedInterval = window.setInterval(tickPromptElapsedTimers, 1000);
     }
 }
@@ -2257,13 +2258,13 @@ function finishPromptElapsedTicker(messageId, endedAt = Date.now()) {
     tickPromptElapsedTimers();
 }
 
-function registerPromptElapsedForMessage(message) {
+function registerPromptElapsedForMessage(message, residentId = null) {
     if (!message || message.role !== "user" || typeof message.id !== "string") return;
     const metadata = typeof message.metadata === "string"
         ? (() => { try { return JSON.parse(message.metadata); } catch { return {}; } })()
         : (message.metadata && typeof message.metadata === "object" ? message.metadata : {});
     if (["house-autonomy-cycle", "house-agency-cycle"].includes(metadata.source)) return;
-    registerPromptElapsedTicker(message.id, message.created_at || Date.now());
+    registerPromptElapsedTicker(message.id, message.created_at || Date.now(), residentId);
 }
 
 /**
@@ -2503,7 +2504,7 @@ function setResidentThinking(active, activity = "thinking") {
         indicator.className = "resident-thinking";
         indicator.setAttribute("role", "status");
         indicator.setAttribute("aria-live", "polite");
-        indicator.innerHTML = '<span class="thinking-dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="resident-thinking-label"></span>';
+        indicator.innerHTML = '<span class="thinking-dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="resident-thinking-label"></span><span class="resident-thinking-elapsed" aria-live="off" hidden></span>';
         indicator.querySelector(".resident-thinking-label").textContent = labelText;
         chatContainer.appendChild(indicator);
         scrollToBottom();
@@ -2512,13 +2513,21 @@ function setResidentThinking(active, activity = "thinking") {
         if (label) label.textContent = labelText;
     } else if (!active && indicator && !sendingResidentIds.has(selectedResidentId)) {
         indicator.remove();
+        return;
+    }
+
+    if (active && indicator) {
+        const messageId = activePromptByResident.get(selectedResidentId);
+        if (messageId) {
+            indicator.dataset.userMessageId = messageId;
+            updatePromptElapsedTicker(messageId);
+        } else {
+            delete indicator.dataset.userMessageId;
+        }
     }
 }
 
-/**
- * Show a non-conversational empty state in the chat pane. This is UI only
- * and must never be represented as a conversation message.
- */
+
 function showEmptyState(text) {
     chatContainer.innerHTML = "";
     const emptyState = document.createElement("div");
@@ -2660,7 +2669,7 @@ async function sendMessage() {
         conversation_id: targetConversationId,
         created_at: new Date(promptStartedAt).toISOString()
     };
-    registerPromptElapsedTicker(optimisticMessage.id, promptStartedAt);
+    registerPromptElapsedTicker(optimisticMessage.id, promptStartedAt, targetResidentId);
     renderMessage(optimisticMessage);
     const optimisticElement = chatContainer.lastElementChild;
     messageInput.value = "";
@@ -2906,6 +2915,7 @@ function getOrCreateLiveStream(payload) {
             toolNotices: [],
             pendingSegmentBreak: false,
             cleanupTimer: null,
+            renderFrame: null,
         };
         liveTurnStreams.set(payload.turn_id, stream);
     }
@@ -2917,6 +2927,16 @@ function getOrCreateLiveStream(payload) {
 }
 
 function renderLiveStream(stream) {
+    if (!stream || stream.residentId !== selectedResidentId ||
+        stream.conversationId !== activeConversationId) return;
+    if (stream.renderFrame !== null && stream.renderFrame !== undefined) return;
+    stream.renderFrame = window.requestAnimationFrame(() => {
+        stream.renderFrame = null;
+        renderLiveStreamNow(stream);
+    });
+}
+
+function renderLiveStreamNow(stream) {
     if (!stream || stream.residentId !== selectedResidentId ||
         stream.conversationId !== activeConversationId) return;
     // A single House turn can contain several assistant text segments separated
@@ -2953,6 +2973,13 @@ function renderLiveStream(stream) {
         content.className = "message-content";
         const status = document.createElement("div");
         status.className = "live-message-status";
+        const statusLabel = document.createElement("span");
+        statusLabel.className = "live-message-status-label";
+        const elapsedLabel = document.createElement("span");
+        elapsedLabel.className = "live-message-elapsed";
+        elapsedLabel.setAttribute("aria-live", "off");
+        elapsedLabel.hidden = true;
+        status.append(statusLabel, elapsedLabel);
         const detail = document.createElement("div");
         detail.className = "live-message-detail";
         message.append(content, status, detail);
@@ -2963,9 +2990,10 @@ function renderLiveStream(stream) {
         const message = stream.elements[itemIndex];
         if (stream.userMessageId) message.dataset.streamUserMessageId = stream.userMessageId;
         message.title = stream.error || "";
-        message.className = item.kind === "tool"
+        const nextClassName = item.kind === "tool"
             ? "message system tool-use-notice live-tool-notice"
             : "message assistant live-stream-message";
+        if (message.className !== nextClassName) message.className = nextClassName;
         message.dataset.streamTurnId = stream.turnId;
         if (item.kind === "tool") {
             message.dataset.toolCallId = item.notice.callId;
@@ -2986,17 +3014,33 @@ function renderLiveStream(stream) {
                     : item.notice.status === "uncertain"
                         ? `Jarvis used ${capability}; the outcome is uncertain.`
                         : `Jarvis did not execute ${capability}.`;
-            if (content) content.textContent = label;
+            if (content && content.textContent !== label) content.textContent = label;
             if (status) status.hidden = true;
             if (detail) {
                 detail.textContent = "";
                 detail.hidden = true;
             }
         } else {
-            if (content) renderMarkdown(content, item.text);
+            if (content && message._houseRenderedText !== item.text) {
+                renderMarkdown(content, item.text);
+                message._houseRenderedText = item.text;
+            }
             const isLatest = item.index === stream.segments.length - 1;
             if (status) {
-                status.textContent = isLatest ? stream.statusLabel : "";
+                const statusLabel = status.querySelector(".live-message-status-label");
+                const elapsedLabel = status.querySelector(".live-message-elapsed");
+                if (statusLabel && statusLabel.textContent !== (isLatest ? stream.statusLabel : "")) {
+                    statusLabel.textContent = isLatest ? stream.statusLabel : "";
+                }
+                status.dataset.userMessageId = stream.userMessageId || "";
+                const timerState = stream.userMessageId
+                    ? promptElapsedTimers.get(stream.userMessageId) : null;
+                if (elapsedLabel) {
+                    elapsedLabel.textContent = timerState
+                        ? `Elapsed ${formatPromptElapsedDuration((timerState.endedAt || Date.now()) - timerState.startedAt)}`
+                        : "";
+                    elapsedLabel.hidden = !isLatest || !timerState;
+                }
                 status.hidden = !isLatest;
             }
             if (detail) {
@@ -3018,7 +3062,15 @@ function renderLiveStream(stream) {
             !(nextUserMessage.classList.contains("user") && nextUserMessage.dataset.messageId)) {
             nextUserMessage = nextUserMessage.nextElementSibling;
         }
-        for (const element of stream.elements) chatContainer.insertBefore(element, nextUserMessage);
+        let cursor = anchor.nextElementSibling;
+        const alreadyInOrder = stream.elements.every(element => {
+            if (cursor !== element) return false;
+            cursor = cursor.nextElementSibling;
+            return true;
+        });
+        if (!alreadyInOrder) {
+            for (const element of stream.elements) chatContainer.insertBefore(element, nextUserMessage);
+        }
     } else {
         // A tool/content event may arrive after reconnect before the browser
         // has reloaded the missed turn.started event. Keep it detached until
@@ -3077,7 +3129,8 @@ function restoreDurableTurnStream(turn, residentId, conversationId = activeConve
                 .find(element => element.dataset.messageId === turn.user_message_id);
             registerPromptElapsedTicker(
                 turn.user_message_id,
-                promptElement?.dataset.createdAt || turn.started_at || turn.created_at || Date.now()
+                promptElement?.dataset.createdAt || turn.started_at || turn.created_at || Date.now(),
+                turn.resident_id || residentId
             );
         } else {
             finishPromptElapsedTicker(turn.user_message_id);
@@ -3134,6 +3187,10 @@ function removeLiveStream(turnId) {
     const stream = liveTurnStreams.get(turnId);
     if (!stream) return;
     if (stream.cleanupTimer) clearTimeout(stream.cleanupTimer);
+    if (stream.renderFrame !== null && stream.renderFrame !== undefined) {
+        window.cancelAnimationFrame(stream.renderFrame);
+        stream.renderFrame = null;
+    }
     for (const element of stream.elements || []) element.remove();
     liveTurnStreams.delete(turnId);
 }
@@ -3275,7 +3332,7 @@ function connectHouseEventStream() {
         // The canonical user message is included in turn.started so receivers
         // can render it before activity even while history refresh is pending.
         if (payload.data?.user_message) {
-            registerPromptElapsedForMessage(payload.data?.user_message);
+            registerPromptElapsedForMessage(payload.data?.user_message, payload.resident_id);
             renderMessage(payload.data.user_message);
         }
         liveResidentActivity.set(payload.resident_id, "thinking");

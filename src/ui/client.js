@@ -2203,13 +2203,19 @@ function updatePromptElapsedTicker(messageId) {
     for (const status of chatContainer.querySelectorAll(".live-message-status[data-user-message-id]")) {
         if (status.dataset.userMessageId !== messageId) continue;
         const ticker = status.querySelector(".live-message-elapsed");
-        if (ticker) ticker.textContent = elapsed;
+        if (ticker) {
+            ticker.textContent = elapsed;
+            ticker.hidden = false;
+        }
     }
 
     const indicator = chatContainer.querySelector(".resident-thinking[data-user-message-id]");
     if (indicator?.dataset.userMessageId === messageId) {
         const ticker = indicator.querySelector(".resident-thinking-elapsed");
-        if (ticker) ticker.textContent = elapsed;
+        if (ticker) {
+            ticker.textContent = elapsed;
+            ticker.hidden = false;
+        }
     }
 }
 

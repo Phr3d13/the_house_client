@@ -141,6 +141,9 @@ test('message submission remains House-owned and protected against duplicate ret
 test('client proxy preserves authenticated same-origin API access and closes orphaned SSE requests', () => {
   assert.match(server, /pathname\.startsWith\('\/api\/'\)/);
   assert.match(server, /headers\.origin = API_TARGET\.origin/);
+  assert.match(server, /rewriteClientSessionCookiesForHouse\(req\.headers\.cookie \|\| ''\)/);
+  assert.match(server, /if \(houseCookies\) headers\.cookie = houseCookies;[\s\S]*?else delete headers\.cookie/);
+  assert.match(server, /namespaceHouseSessionCookiesForClient\([\s\S]*?upstreamResponse\.headers\['set-cookie'\]/);
   assert.match(server, /res\.once\('close', closeUpstream\)/);
   assert.match(server, /upstream\.on\('close', \(\) => res\.off\('close', closeUpstream\)\)/);
 });

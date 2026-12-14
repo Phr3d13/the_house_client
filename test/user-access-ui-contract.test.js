@@ -68,19 +68,23 @@ test('user mode skips owner-only recovery, resource telemetry, and approval poll
   assert.match(client, /if \(currentAccessRole === "user"\) return;[\s\S]{0,100}startHostResourceStatusWatch/);
 });
 
-test('standalone proxy continues forwarding same-origin authentication cookies', () => {
+test('standalone proxy isolates client session cookies from admin session cookies', () => {
   assert.match(server, /pathname\.startsWith\('\/api\/'\)/);
-  assert.ok(server.includes('if (req.headers.cookie) headers.cookie = req.headers.cookie;'));
-  assert.ok(server.includes("if (upstreamResponse.headers['set-cookie'])"));
-  assert.ok(server.includes("responseHeaders['set-cookie'] = upstreamResponse.headers['set-cookie'];"));
+  assert.match(server, /rewriteClientSessionCookiesForHouse\(req\.headers\.cookie \|\| ''\)/);
+  assert.match(server, /if \(houseCookies\) headers\.cookie = houseCookies;[\s\S]*?else delete headers\.cookie/);
+  assert.match(server, /namespaceHouseSessionCookiesForClient\([\s\S]*?upstreamResponse\.headers\['set-cookie'\]/);
+  assert.doesNotMatch(server, /if \(req\.headers\.cookie\) headers\.cookie = req\.headers\.cookie;/);
 });
 
-test('human prompts show a live elapsed ticker that freezes when the turn ends', () => {
-  assert.ok(client.includes('function registerPromptElapsedTicker('));
-  assert.ok(client.includes('function updatePromptElapsedTicker('));
-  assert.ok(client.includes('function finishPromptElapsedTicker('));
-  assert.ok(client.includes('registerPromptElapsedTicker(optimisticMessage.id, promptStartedAt, targetResidentId)'));
-  assert.ok(client.includes('registerPromptElapsedForMessage(payload.data?.user_message, payload.resident_id)'));
-  assert.ok(client.includes('turn.user_message_id'));
-  assert.ok(client.includes('finishPromptElapsedTicker(stream?.userMessageId'));
+test('human prompts display House-owned elapsed timing without a client-owned ticker', () => {
+  assert.ok(client.includes('const turnTimingsByUserMessage = new Map()'));
+  assert.ok(client.includes('function applyHouseTurnTiming(timing)'));
+  assert.ok(client.includes('function updateTurnElapsedDisplay(userMessageId)'));
+  assert.ok(client.includes('function pinHouseTurnElapsed(timing)'));
+  assert.ok(client.includes('state.turn_timings || []'));
+  assert.ok(client.includes('turn_timings'));
+  assert.ok(client.includes('message-turn-duration'));
+  assert.ok(client.includes('House-recorded turn duration'));
+  assert.ok(!client.includes('registerPromptElapsedTicker('), 'the browser must not own a prompt timer');
+  assert.ok(!client.includes('updatePromptElapsedTicker('), 'the browser must not run a local elapsed interval');
 });

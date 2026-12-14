@@ -2682,6 +2682,7 @@ async function sendMessage() {
     if (imageInput) imageInput.value = "";
     if (attachImageBtn) attachImageBtn.textContent = "Attach image";
     messageInput.style.height = "auto";
+    messageInput.style.overflowY = "hidden";
 
     // The indicator is also driven by shared House turn state in other clients.
     setResidentThinking(true);
@@ -3661,8 +3662,8 @@ async function init() {
 
     const resizeComposer = () => {
         messageInput.style.height = "auto";
-        const maxHeight = Math.min(240, Math.floor(window.innerHeight * 0.38));
-        const nextHeight = Math.min(messageInput.scrollHeight, maxHeight);
+        const maxHeight = Math.min(240, Math.max(48, Math.floor(window.innerHeight * 0.38)));
+        const nextHeight = Math.max(48, Math.min(messageInput.scrollHeight, maxHeight));
         messageInput.style.height = `${nextHeight}px`;
         messageInput.style.overflowY = messageInput.scrollHeight > maxHeight ? "auto" : "hidden";
     };

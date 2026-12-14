@@ -2883,47 +2883,124 @@ function showUncertainTurnNotice(turn) {
  */
 async function interjectActiveWorkRun() {
     if (!selectedResidentId || !isResidentActive(selectedResidentId)) return;
-    const content = window.prompt(
-        "Send guidance to the active long-running task. It will be incorporated after the current bounded slice finishes (up to 2000 characters):",
-        "",
-    );
-    if (content === null || !content.trim()) return;
+    const residentId = selectedResidentId;
     interjectBtn.disabled = true;
+    let pendingMessageId = null;
     try {
-        const runsResponse = await apiFetch(
-            `${API_BASE_URL}/residents/${encodeURIComponent(selectedResidentId)}/work-runs?limit=20`,
-            { cache: "no-store" },
-        );
-        const runsResult = await runsResponse.json();
-        if (!runsResponse.ok || !runsResult.success) {
-            throw new Error(runsResult.error || "Could not inspect long-running work");
+        // User accounts cannot inspect owner-only work-run controls. They can
+        // still interject into the active conversation using their own grant.
+        if (currentAccessRole !== "user") {
+            const runsResponse = await apiFetch(
+                `${API_BASE_URL}/residents/${encodeURIComponent(residentId)}/work-runs?limit=20`,
+                { cache: "no-store" },
+            );
+            const runsResult = await runsResponse.json();
+            if (!runsResponse.ok || !runsResult.success) {
+                throw new Error(runsResult.error || "Could not inspect long-running work");
+            }
+            const run = (runsResult.data?.runs || []).find(item =>
+                ["queued", "running", "paused"].includes(item.status),
+            );
+            if (run) {
+                const content = window.prompt(
+                    "Send guidance to the active long-running task. It will be incorporated after the current bounded slice finishes (up to 2000 characters):",
+                    "",
+                );
+                if (content === null || !content.trim()) return;
+                const response = await apiFetch(
+                    `${API_BASE_URL}/residents/${encodeURIComponent(residentId)}/work-runs/${encodeURIComponent(run.id)}/interjections`,
+                    {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ content: content.trim() }),
+                    },
+                );
+                const result = await response.json();
+                if (!response.ok || !result.success) {
+                    throw new Error(result.error || "Could not queue interjection");
+                }
+                showSystemMessage(run.status === "paused"
+                    ? "Interjection queued. This work run is paused; your guidance will be delivered after you resume it."
+                    : "Interjection queued. The current work slice will finish; your guidance will be delivered at the next work-run boundary.");
+                return;
+            }
         }
-        const run = (runsResult.data?.runs || []).find(item =>
-            ["queued", "running", "paused"].includes(item.status),
+
+        const conversationId = activeConversationId;
+        const targetResidentId = conversationTargetSelect?.value || residentId;
+        const activeConversationStream = Array.from(liveTurnStreams.values()).find(stream =>
+            stream.residentId === targetResidentId &&
+            stream.conversationId === conversationId &&
+            stream.active
         );
-        if (!run) {
-            showSystemMessage("There is no active long-running task to interject into.");
+        const precedingTurnId = activeConversationStream?.turnId ||
+            (targetResidentId === residentId ? activeTurnId : null);
+        if (!conversationId || !precedingTurnId) {
+            showSystemMessage("There is no active conversation turn or long-running task to interject into.");
             return;
         }
+        if (!isResidentActive(targetResidentId)) {
+            throw new Error("The selected conversation resident is not active.");
+        }
+        const content = window.prompt(
+            "Send guidance to the active conversation. House will park the response at its next safe inference boundary; the current provider request and any already-started tool batch must finish first (up to 2000 characters):",
+            "",
+        );
+        if (content === null || !content.trim()) return;
+
+        const messageId = crypto.randomUUID();
+        const source = currentAccessRole === "user" ? "user_interjection" : "owner_interjection";
+        const metadata = { source, interjection_after_turn_id: precedingTurnId };
+        const optimisticMessage = {
+            id: messageId,
+            role: "user",
+            content: content.trim(),
+            resident_id: targetResidentId,
+            conversation_id: conversationId,
+            metadata,
+            created_at: new Date().toISOString(),
+        };
+        renderMessage(optimisticMessage);
+        pendingMessageId = messageId;
+        pendingConversationInterjections.add(messageId);
+
         const response = await apiFetch(
-            `${API_BASE_URL}/residents/${encodeURIComponent(selectedResidentId)}/work-runs/${encodeURIComponent(run.id)}/interjections`,
+            `${API_BASE_URL}/conversations/${encodeURIComponent(conversationId)}/messages`,
             {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ content: content.trim() }),
+                body: JSON.stringify({
+                    id: messageId,
+                    idempotency_key: messageId,
+                    role: "user",
+                    content: content.trim(),
+                    target_resident_id: targetResidentId,
+                    metadata,
+                }),
             },
         );
         const result = await response.json();
         if (!response.ok || !result.success) {
-            throw new Error(result.error || "Could not queue interjection");
+            pendingConversationInterjections.delete(messageId);
+            pendingMessageId = null;
+            chatContainer.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`)?.remove();
+            throw new Error(result.error || `Could not submit interjection (${response.status})`);
         }
-        showSystemMessage(run.status === "paused"
-            ? "Interjection queued. This work run is paused; your guidance will be delivered after you resume it."
-            : "Interjection queued. The current slice will finish; the resident will receive your guidance at the next work-run boundary.");
+        if (result.data?.turn) applyHouseTurnTiming(result.data.turn);
+        if (result.data?.user_message) renderMessage(result.data.user_message);
+        if (pendingConversationInterjections.delete(messageId)) {
+            showSystemMessage("Interjection accepted. House will deliver it at the next safe response boundary.");
+        }
+        pendingMessageId = null;
     } catch (error) {
-        showSystemMessage(`Could not interject: ${error.message}`);
+        if (pendingMessageId) {
+            pendingConversationInterjections.delete(pendingMessageId);
+            showSystemMessage(`Could not confirm the interjection: ${error.message}. Refresh the conversation before resending it.`);
+        } else {
+            showSystemMessage(`Could not interject: ${error.message}`);
+        }
     } finally {
-        interjectBtn.disabled = false;
+        interjectBtn.disabled = pendingConversationInterjections.size > 0;
     }
 }
 
@@ -3216,6 +3293,7 @@ document.getElementById("backToBottomBtn")?.addEventListener("click", () => {
  * recoverable server checkpoints. Canonical messages replace it on completion.
  */
 const liveTurnStreams = new Map();
+const pendingConversationInterjections = new Set();
 
 function getOrCreateLiveStream(payload) {
     if (!payload || typeof payload.turn_id !== "string" ||
@@ -3701,6 +3779,14 @@ function connectHouseEventStream() {
             resident_id: payload.resident_id,
             user_message_id: payload.user_message_id || payload.data?.user_message?.id || null,
         });
+        const startedMessageId = payload.data?.user_message?.id;
+        if (startedMessageId && pendingConversationInterjections.delete(startedMessageId)) {
+            interjectBtn.disabled = pendingConversationInterjections.size > 0;
+            if (payload.resident_id === selectedResidentId &&
+                payload.conversation_id === activeConversationId) {
+                showSystemMessage("Interjection accepted. The prior response has yielded or completed; the resident is receiving your guidance now.");
+            }
+        }
         updateResidentLiveActivity(payload.resident_id, "thinking");
         if (payload.resident_id !== selectedResidentId ||
             payload.conversation_id !== activeConversationId) return;

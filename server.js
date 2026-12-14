@@ -306,6 +306,14 @@ async function readClientSettingsBody(req) {
   }
 }
 
+function hasClientHouseSessionCookie(req) {
+  const cookieHeader = typeof req.headers.cookie === 'string' ? req.headers.cookie : '';
+  return cookieHeader.split(';').some(rawPair => {
+    const name = rawPair.trim().split('=', 1)[0];
+    return name === 'house_client_owner_session' || name === 'house_client_user_session';
+  });
+}
+
 function isLoopbackClientRequest(req) {
   const address = typeof req.socket?.remoteAddress === 'string'
     ? req.socket.remoteAddress.toLowerCase().replace(/^::ffff:/, '')
@@ -327,8 +335,10 @@ async function handleClientSettingsRequest(req, res) {
   // A known human-user session is never allowed to change listener settings.
   // Every non-loopback request requires a verified House owner session.
   const loopbackRequest = isLoopbackClientRequest(req);
+  const hasSessionCookie = hasClientHouseSessionCookie(req);
   const houseSessionRole = await getHouseSessionRole(req);
-  if ((loopbackRequest && houseSessionRole === 'user') ||
+  if ((loopbackRequest && (houseSessionRole === 'user' ||
+        (hasSessionCookie && houseSessionRole !== 'owner'))) ||
       (!loopbackRequest && houseSessionRole !== 'owner')) {
     sendClientSettingsJson(res, 403, {
       success: false,

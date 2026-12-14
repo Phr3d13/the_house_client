@@ -2178,6 +2178,25 @@ function renderMessage(message) {
         ? (() => { try { return JSON.parse(message.metadata); } catch { return {}; } })()
         : (message.metadata && typeof message.metadata === "object" ? message.metadata : {});
     const messageSource = metadata.source;
+    const speaker = document.createElement("div");
+    speaker.className = "message-speaker";
+    if (message.role === "assistant") {
+        speaker.textContent = residents.find(item => item.id === message.resident_id)?.name ||
+            residents.find(item => item.id === selectedResidentId)?.name || "Resident";
+    } else if (message.role === "user" && metadata.sender?.kind === "user") {
+        speaker.classList.add("human-user-speaker");
+        speaker.textContent = metadata.sender.display_name || "User";
+    } else if (message.role === "user" && messageSource === "house-autonomy-cycle") {
+        speaker.textContent = "House";
+    } else if (message.role === "user" && messageSource === "house-agency-cycle") {
+        speaker.textContent = "House";
+    } else if (message.role === "user") {
+        speaker.classList.add("owner-speaker");
+        speaker.textContent = ownerDisplayName || "User";
+    } else {
+        speaker.textContent = message.role || "House";
+    }
+    messageDiv.appendChild(speaker);
 
     if (message.role === "user" && messageSource === "house-autonomy-cycle") {
         const originLabel = document.createElement("div");
@@ -2547,7 +2566,7 @@ async function sendMessage() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     resident_id: targetResidentId,
-                    title: (text || "Image conversation").substring(0, 50)
+                    summary: (text || "Image conversation").substring(0, 50)
                 })
             });
             const convResult = await convResponse.json();

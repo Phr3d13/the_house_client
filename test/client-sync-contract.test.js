@@ -117,6 +117,14 @@ test('conversation UI restores canonical messages and durable partial-turn check
   assert.match(client, /window\.setInterval\(syncConversationState, 15_000\)/);
 });
 
+test('interjection-yield checkpoint messages and partial response bubbles stay hidden', () => {
+  const renderer = client.match(/function renderMessage\(message\) \{[\s\S]*?\n\}/)?.[0] || '';
+  assert.match(renderer, /metadata\.source === "house_cooperative_yield"/);
+  assert.match(renderer, /metadata\.yielded_for_interjection === true/);
+  assert.match(renderer, /existing\?\.remove\(\)/);
+  assert.match(client, /type === "turn\\.completed" && payload\.data\?\.yielded_for_interjection === true[\\s\\S]*?removeLiveStream\(payload\.turn_id\)/);
+});
+
 test('live responses are static and already-placed stream bubbles are never moved per delta', () => {
   assert.ok(!html.includes("@keyframes house-soft-arrive"));
   assert.ok(!html.includes("animation:"));

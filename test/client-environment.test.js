@@ -85,3 +85,37 @@ test('migrates existing environment-provided TLS paths into the first client set
   assert.equal(configuration.settings.CLIENT_TLS_ENABLED, true);
   assert.equal(env.CLIENT_TLS_ENABLED, 'true');
 });
+
+
+test('migrates legacy environment-based client TLS paths from an existing default settings file', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'house-client-legacy-tls-existing-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const configPath = join(directory, 'client.env');
+  const fs = await import('node:fs/promises');
+  await fs.writeFile(configPath, [
+    'CLIENT_HOST="127.0.0.1"',
+    'CLIENT_PORT=9008',
+    'HOUSE_API_URL="http://127.0.0.1:8000"',
+    'HOUSE_API_CA_FILE=""',
+    'CLIENT_TLS_ENABLED=false',
+    'CLIENT_TLS_KEY_FILE=""',
+    'CLIENT_TLS_CERT_FILE=""',
+    'CLIENT_ALLOWED_ORIGINS=""',
+    '',
+  ].join('\\n'));
+
+  const env = {
+    CLIENT_TLS_KEY_FILE: '/home/test/My TLS/client key.pem',
+    CLIENT_TLS_CERT_FILE: '/home/test/My TLS/client cert.pem',
+  };
+  const migrated = loadClientConfiguration({ env, configPath });
+  assert.equal(migrated.settings.CLIENT_TLS_ENABLED, true);
+  assert.equal(migrated.settings.CLIENT_TLS_KEY_FILE, env.CLIENT_TLS_KEY_FILE);
+  assert.equal(migrated.settings.CLIENT_TLS_CERT_FILE, env.CLIENT_TLS_CERT_FILE);
+  assert.equal(env.CLIENT_TLS_ENABLED, 'true');
+
+  const restarted = loadClientConfiguration({ env: {}, configPath });
+  assert.equal(restarted.settings.CLIENT_TLS_ENABLED, true);
+  assert.equal(restarted.settings.CLIENT_TLS_KEY_FILE, '/home/test/My TLS/client key.pem');
+  assert.equal(restarted.settings.CLIENT_TLS_CERT_FILE, '/home/test/My TLS/client cert.pem');
+});

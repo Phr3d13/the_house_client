@@ -63,15 +63,20 @@ test('standalone client supports multiple threads and mixed group conversations'
   assert.match(client, /conversation\.unread_count/);
 });
 
-test('human user sessions apply the active palette without receiving owner proposal controls', () => {
+test('human user sessions apply active palettes and can review pending resident proposals', () => {
   const loaderStart = client.indexOf('async function loadResidentVisualIdentity(');
   const loaderEnd = client.indexOf('function renderPaletteReviewCard(', loaderStart);
   const loader = client.slice(loaderStart, loaderEnd);
   assert.ok(loader.includes('if (!residentId) return;'));
   assert.ok(loader.includes('applyResidentPalette(identity.active_palette)'));
-  assert.ok(loader.includes('currentAccessRole === "user" ? []'));
-  assert.ok(!loader.includes('if (currentAccessRole === "user") return;'));
-  assert.ok(!client.includes('if (currentAccessRole !== "user") await loadResidentVisualIdentity'));
+  assert.ok(loader.includes('(identity.proposals || []).filter(item => item.status === "pending")'));
+  assert.ok(!loader.includes('currentAccessRole === "user" ? []'));
+  const reviewStart = client.indexOf('function renderPaletteReviewCard(');
+  const reviewEnd = client.indexOf('const inferenceUsagePanel', reviewStart);
+  const review = client.slice(reviewStart, reviewEnd);
+  assert.ok(review.includes('Approve palette'));
+  assert.ok(review.includes('Decline'));
+  assert.ok(review.includes('/visual-identity/proposals/'));
 });
 test('user mode skips owner-only recovery, resource telemetry, and approval polling', () => {
   assert.match(client, /if \(currentAccessRole !== "user"\) await syncRuntimeRecovery\(residentId\)/);

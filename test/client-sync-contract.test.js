@@ -370,6 +370,8 @@ test('uncertain turn events clear the Stop control and explain owner recovery', 
   assert.ok(handler.includes("activeTurnId = null;"));
   assert.ok(handler.includes("activeTurnOutcomeUncertain = false;"));
   assert.ok(handler.includes("setResidentThinking(false);"));
+  assert.ok(handler.includes('status: "interrupted"'));
+
   assert.ok(client.includes("Admin → Recovery"));
   assert.ok(!handler.includes("activeTurnOutcomeUncertain = true;"),
     "provider uncertainty belongs in recovery state, not the active-turn control");

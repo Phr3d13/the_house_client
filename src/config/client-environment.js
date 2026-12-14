@@ -218,18 +218,38 @@ export function loadClientConfiguration(options = {}) {
       if (error.code !== 'EEXIST') throw error;
     }
   }
-  // Persist existing environment-based HTTPS configuration once so future
-  // plain npm start launches retain the same listener security.
+  // Persist environment-based listener/upstream overrides once when the
+  // private file still contains first-run defaults. This keeps legacy long
+  // startup commands working after switching to plain npm start, while later
+  // explicit environment overrides still take precedence for that process.
   const storedSettings = parseClientEnvironment(readFileSync(settingsPath, 'utf8'), settingsPath);
-  const legacyTlsEnabled = env.CLIENT_TLS_ENABLED === 'true' ||
-    (env.CLIENT_TLS_ENABLED === undefined && env.CLIENT_TLS_KEY_FILE && env.CLIENT_TLS_CERT_FILE);
-  if (legacyTlsEnabled && env.CLIENT_TLS_KEY_FILE && env.CLIENT_TLS_CERT_FILE &&
-      !storedSettings.CLIENT_TLS_KEY_FILE && !storedSettings.CLIENT_TLS_CERT_FILE) {
-    writeClientSettings(settingsPath, {
-      CLIENT_TLS_ENABLED: true,
-      CLIENT_TLS_KEY_FILE: env.CLIENT_TLS_KEY_FILE,
-      CLIENT_TLS_CERT_FILE: env.CLIENT_TLS_CERT_FILE,
-    });
+  const legacyUpdates = {};
+  const migrationCandidates = [
+    'CLIENT_HOST', 'CLIENT_PORT', 'HOUSE_API_URL', 'HOUSE_API_CA_FILE',
+    'CLIENT_TLS_KEY_FILE', 'CLIENT_TLS_CERT_FILE', 'CLIENT_ALLOWED_ORIGINS',
+  ];
+  for (const key of migrationCandidates) {
+    const environmentValue = env[key];
+    if (environmentValue === undefined || environmentValue === '') continue;
+    const storedValue = storedSettings[key] ?? String(CLIENT_NETWORK_DEFAULTS[key]);
+    if (String(storedValue) === String(CLIENT_NETWORK_DEFAULTS[key])) {
+      legacyUpdates[key] = key === 'CLIENT_PORT' ? Number(environmentValue) : String(environmentValue);
+    }
+  }
+  const defaultTlsValue = String(CLIENT_NETWORK_DEFAULTS.CLIENT_TLS_ENABLED);
+  if (env.CLIENT_TLS_ENABLED !== undefined && env.CLIENT_TLS_ENABLED !== '' &&
+      String(storedSettings.CLIENT_TLS_ENABLED ?? defaultTlsValue).toLowerCase() === defaultTlsValue) {
+    const value = String(env.CLIENT_TLS_ENABLED).trim().toLowerCase();
+    if (['true', '1', 'yes', 'on'].includes(value)) legacyUpdates.CLIENT_TLS_ENABLED = true;
+    else if (['false', '0', 'no', 'off'].includes(value)) legacyUpdates.CLIENT_TLS_ENABLED = false;
+  } else if (env.CLIENT_TLS_ENABLED === undefined && env.CLIENT_TLS_KEY_FILE && env.CLIENT_TLS_CERT_FILE &&
+      String(storedSettings.CLIENT_TLS_ENABLED ?? defaultTlsValue).toLowerCase() === defaultTlsValue) {
+    legacyUpdates.CLIENT_TLS_ENABLED = true;
+  }
+  if (Object.keys(legacyUpdates).length) {
+    const currentSettings = readClientSettings({}, settingsPath);
+    validateClientNetworkSettings({ ...currentSettings, ...legacyUpdates }, env);
+    writeClientSettings(settingsPath, legacyUpdates);
   }
   secureFile(settingsPath);
 

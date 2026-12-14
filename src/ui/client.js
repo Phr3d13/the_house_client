@@ -20,7 +20,7 @@ function setAccessRole(role) {
         "houseSettingsBtn", "terminalConfiguratorBtn", "toolProposalsBtn",
         "editResidentBtn", "memoryPalaceBtn", "addResidentBtn",
         "hostResourceStatusToggle", "inferenceUsagePanel", "toolApprovalsBtn",
-        "hostResourceStatusPanel"
+        "hostResourceStatusPanel", "clientSettingsBtn"
     ];
     for (const id of ownerOnlyIds) {
         const element = document.getElementById(id);
@@ -33,6 +33,17 @@ const ownerLoginForm = document.getElementById("ownerLoginForm");
 const ownerApiKeyInput = document.getElementById("ownerApiKey");
 const ownerLoginError = document.getElementById("ownerLoginError");
 const ownerLoginSubmit = document.getElementById("ownerLoginSubmit");
+const clientSettingsBtn = document.getElementById("clientSettingsBtn");
+const clientSettingsModal = document.getElementById("clientSettingsModal");
+const clientSettingsStatus = document.getElementById("clientSettingsStatus");
+const clientBindAddressInput = document.getElementById("clientBindAddress");
+const clientPortInput = document.getElementById("clientPort");
+const clientHouseApiUrlInput = document.getElementById("clientHouseApiUrl");
+const clientHttpsEnabledCheckbox = document.getElementById("clientHttpsEnabled");
+const clientTlsKeyFileInput = document.getElementById("clientTlsKeyFile");
+const clientTlsCertFileInput = document.getElementById("clientTlsCertFile");
+const clientAllowedOriginsInput = document.getElementById("clientAllowedOrigins");
+const saveClientSettingsBtn = document.getElementById("saveClientSettingsBtn");
 
 function requestOwnerLogin() {
     if (!ownerLoginInProgress) {
@@ -97,6 +108,70 @@ async function apiFetch(input, init = {}) {
     // contextual one-shot approval prompts after owner authentication.
     if (currentAccessRole === "owner") startToolApprovalWatch();
     return fetch(input, options);
+}
+
+async function openClientSettings() {
+    clientSettingsStatus.textContent = "Loading local client settings…";
+    const response = await apiFetch("/api/client/settings", { cache: "no-store" });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.success !== true) {
+        throw new Error(result.error || "Could not load standalone client settings");
+    }
+    const settings = result.data || {};
+    clientBindAddressInput.value = settings.CLIENT_HOST || "127.0.0.1";
+    clientPortInput.value = settings.CLIENT_PORT ?? 9008;
+    clientHouseApiUrlInput.value = settings.HOUSE_API_URL || "http://127.0.0.1:8000";
+    clientHttpsEnabledCheckbox.checked = settings.CLIENT_TLS_ENABLED === true;
+    clientTlsKeyFileInput.value = settings.CLIENT_TLS_KEY_FILE || "";
+    clientTlsCertFileInput.value = settings.CLIENT_TLS_CERT_FILE || "";
+    clientAllowedOriginsInput.value = (settings.CLIENT_ALLOWED_ORIGINS || "").split(",").map(value => value.trim()).filter(Boolean).join("\\n");
+    clientSettingsStatus.textContent = "Settings are stored in the private client.env file. All listener and upstream changes require a client restart.";
+    clientSettingsModal.classList.remove("hidden");
+}
+
+async function saveClientSettings() {
+    const port = Number(clientPortInput.value);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        throw new Error("Client listening port must be between 1 and 65535.");
+    }
+    const apiUrl = clientHouseApiUrlInput.value.trim();
+    let parsedApiUrl;
+    try { parsedApiUrl = new URL(apiUrl); }
+    catch { throw new Error("House Core API origin must be a valid HTTP(S) origin."); }
+    if (!["http:", "https:"].includes(parsedApiUrl.protocol) || parsedApiUrl.pathname !== "/" ||
+        parsedApiUrl.search || parsedApiUrl.hash || parsedApiUrl.username || parsedApiUrl.password) {
+        throw new Error("House Core API must be an HTTP(S) origin without a path or credentials.");
+    }
+    if (clientHttpsEnabledCheckbox.checked &&
+        (!clientTlsKeyFileInput.value.trim() || !clientTlsCertFileInput.value.trim())) {
+        throw new Error("HTTPS requires both TLS private key and certificate file paths.");
+    }
+    const allowedOrigins = clientAllowedOriginsInput.value.split(/[\\r\\n,]/).map(value => value.trim()).filter(Boolean).join(",");
+    const body = {
+        CLIENT_HOST: clientBindAddressInput.value.trim(),
+        CLIENT_PORT: port,
+        HOUSE_API_URL: apiUrl,
+        CLIENT_TLS_ENABLED: clientHttpsEnabledCheckbox.checked,
+        CLIENT_TLS_KEY_FILE: clientTlsKeyFileInput.value.trim(),
+        CLIENT_TLS_CERT_FILE: clientTlsCertFileInput.value.trim(),
+        CLIENT_ALLOWED_ORIGINS: allowedOrigins,
+    };
+    saveClientSettingsBtn.disabled = true;
+    clientSettingsStatus.textContent = "Saving local settings…";
+    try {
+        const response = await apiFetch("/api/client/settings", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success !== true) {
+            throw new Error(result.error || "Could not save standalone client settings");
+        }
+        clientSettingsStatus.textContent = "Saved to the private client.env file. Restart the standalone client for the new bind address, port, HTTPS, and upstream House URL to take effect.";
+    } finally {
+        saveClientSettingsBtn.disabled = false;
+    }
 }
 
 // State
@@ -3899,6 +3974,17 @@ async function init() {
     });
     window.addEventListener("resize", resizeComposer);
     resizeComposer();
+    clientSettingsBtn?.addEventListener("click", () => {
+        openClientSettings().catch(error => {
+            clientSettingsStatus.textContent = error.message;
+            clientSettingsModal.classList.remove("hidden");
+        });
+    });
+    document.getElementById("closeClientSettingsBtn")?.addEventListener("click", () => clientSettingsModal.classList.add("hidden"));
+    document.getElementById("cancelClientSettingsBtn")?.addEventListener("click", () => clientSettingsModal.classList.add("hidden"));
+    saveClientSettingsBtn?.addEventListener("click", () => saveClientSettings().catch(error => {
+        clientSettingsStatus.textContent = error.message;
+    }));
     sendBtn.addEventListener("click", sendMessage);
     attachImageBtn?.addEventListener("click", () => imageInput?.click());
     imageInput?.addEventListener("change", () => {

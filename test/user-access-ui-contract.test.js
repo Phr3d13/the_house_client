@@ -57,7 +57,8 @@ test('standalone client supports multiple threads and mixed group conversations'
   assert.match(client, /async function createConversationThread\(\)/);
   assert.match(client, /async function openNewGroupConversation\(\)/);
   assert.match(client, /async function openConversationInvitations\(\)/);
-  assert.match(client, /target_resident_id: conversationTargetSelect\?\.value \|\| selectedResidentId/);
+  assert.match(client, /const targetResidentId = conversationTargetSelect\?\.value \|\| selectedResidentId/);
+  assert.match(client, /target_resident_id: targetResidentId/);
   assert.match(client, /conversations\.find\(item => item\.id === activeConversationId\)/);
   assert.match(client, /conversation\.unread_count/);
 });

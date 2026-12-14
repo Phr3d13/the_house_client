@@ -3730,7 +3730,7 @@ function connectHouseEventStream() {
             if (type === "turn.completed") {
                 // Reflect terminal lifecycle actions such as house_rest as soon
                 // as the House-owned turn has been committed.
-                void refreshResidentLifecycles();
+                if (currentAccessRole !== "user") void refreshResidentLifecycles();
             }
             if (type === "turn.completed" && stream) {
                 setTimeout(() => {

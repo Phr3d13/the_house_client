@@ -285,14 +285,20 @@ test('client recovery UI defers the matching interrupted checkpoint through owne
 });
 
 
-test('elapsed duration is displayed in the resident status rather than beneath the human prompt', () => {
-  assert.match(client, /const activePromptByResident = new Map\(\)/);
+test('turn duration is owned by House and pinned beneath the final assistant message', () => {
+  assert.match(client, /const turnTimingsByUserMessage = new Map\(\)/);
+  assert.match(client, /function applyHouseTurnTiming\(timing\)/);
+  assert.match(client, /state\.turn_timings \|\| \[\]/);
+  assert.match(client, /payload\.data\?\.timer_tick/);
+  assert.match(client, /getHouseTurnTimingForAssistantMessage/);
+  assert.match(client, /assistant_message_id/);
+  assert.match(client, /finished_at/);
+  assert.match(client, /message-turn-duration/);
+  assert.match(client, /status\.dataset\.userMessageId = stream\.userMessageId/);
   assert.match(client, /resident-thinking-elapsed/);
   assert.match(client, /live-message-elapsed/);
-  assert.match(client, /status\.dataset\.userMessageId = stream\.userMessageId/);
-  assert.match(client, /registerPromptElapsedTicker\(optimisticMessage\.id, promptStartedAt, targetResidentId\)/);
-  assert.match(client, /registerPromptElapsedForMessage\(payload\.data\?\.user_message, payload\.resident_id\)/);
-  assert.doesNotMatch(client, /className = "prompt-elapsed"/);
+  assert.doesNotMatch(client, /promptElapsedTimers|activePromptByResident|registerPromptElapsedTicker|finishPromptElapsedTicker|registerPromptElapsedForMessage|setInterval\(tickPromptElapsedTimers/);
+  assert.match(html, /\.message-turn-duration/);
 });
 
 test('live response rendering batches updates and preserves unchanged message nodes', () => {

@@ -40,7 +40,9 @@ test('user mode skips owner-only recovery, resource telemetry, and approval poll
 
 test('standalone proxy continues forwarding same-origin authentication cookies', () => {
   assert.match(server, /pathname\.startsWith\('\/api\/'\)/);
-  assert.match(server, /set-cookie/i);
+  assert.ok(server.includes('if (req.headers.cookie) headers.cookie = req.headers.cookie;'));
+  assert.ok(server.includes("if (upstreamResponse.headers['set-cookie'])"));
+  assert.ok(server.includes("responseHeaders['set-cookie'] = upstreamResponse.headers['set-cookie'];"));
 });
 
 test('human prompts show a live elapsed ticker that freezes when the turn ends', () => {

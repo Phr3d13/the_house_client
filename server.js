@@ -136,7 +136,8 @@ function isAllowedClientOrigin(origin, requestHost = null) {
   if (!origin) return true;
   try {
     const parsed = new URL(origin);
-    if (parsed.origin !== origin || parsed.port !== String(PORT)) return false;
+    const originPort = Number(parsed.port || (parsed.protocol === 'https:' ? 443 : 80));
+    if (parsed.origin !== origin || originPort !== PORT) return false;
     if (CLIENT_ALLOWED_ORIGINS.has(parsed.origin)) return true;
     const expectedProtocol = CLIENT_TLS_ENABLED ? 'https:' : 'http:';
     if (parsed.protocol !== expectedProtocol) return false;

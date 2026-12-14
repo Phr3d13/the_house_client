@@ -107,6 +107,7 @@ test('migrates legacy environment-based client TLS paths from an existing defaul
   const env = {
     CLIENT_HOST: '0.0.0.0',
     CLIENT_PORT: '9443',
+    CLIENT_TLS_ENABLED: '1',
     HOUSE_API_URL: 'https://archlinux:8443',
     HOUSE_API_CA_FILE: '/home/test/My TLS/ca cert.pem',
     CLIENT_TLS_KEY_FILE: '/home/test/My TLS/client key.pem',

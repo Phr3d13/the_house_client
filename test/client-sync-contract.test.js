@@ -272,7 +272,8 @@ test('provider uncertainty detail is anchored to its originating partial-turn bu
   assert.match(client, /stream\.active \|\| stream\.text \|\| stream\.outcomeNotice/);
   const uncertainHandler = client.match(/source\.addEventListener\("turn\.uncertain", event => \{[\s\S]*?\n    \}\);/)?.[0] || '';
   assert.match(uncertainHandler, /showUncertainTurnNotice/);
-  assert.match(uncertainHandler, /status: "running"/);
+  assert.match(uncertainHandler, /status: "interrupted"/);
+  assert.match(uncertainHandler, /outcome_uncertain: true/);
   assert.doesNotMatch(uncertainHandler, /showSystemMessage/);
 });
 

@@ -2307,7 +2307,8 @@ function renderMessage(message) {
         speaker.textContent = "House";
     } else if (message.role === "user") {
         speaker.classList.add("owner-speaker");
-        speaker.textContent = ownerDisplayName || "User";
+        const ownerDisplayName = document.getElementById("ownerDisplayName")?.value?.trim() || "User";
+        speaker.textContent = ownerDisplayName;
     } else {
         speaker.textContent = message.role || "House";
     }

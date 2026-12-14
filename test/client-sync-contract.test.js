@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { namespaceHouseSessionCookiesForClient } from '../src/server/session-cookies.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = await readFile(path.join(root, 'index.html'), 'utf8');
@@ -389,4 +390,35 @@ test('progress events preserve the runtime phase and canonical turn state', () =
     "the live label must use the actual progress phase");
   assert.ok(handler.includes('resident_model_handoff: "Handing work to a specialist model…"'));
   assert.ok(handler.includes('resident_model_returned: "Returning to the assigned model…"'));
+});
+
+
+test('standalone client supports native HTTPS on LAN with exact allowed browser origins', () => {
+  assert.match(server, /CLIENT_TLS_KEY_FILE/);
+  assert.match(server, /CLIENT_TLS_CERT_FILE/);
+  assert.match(server, /https\.createServer\(tlsOptions, requestHandler\)/);
+  assert.match(server, /CLIENT_ALLOWED_ORIGINS\.has\(parsed\.origin\)/);
+  assert.match(server, /parsed\.port !== String\(PORT\)/);
+  assert.match(server, /if \(!isLoopbackBindHost\(HOST\) && !CLIENT_TLS_ENABLED && !allowInsecureRemote\)/);
+});
+
+test('client-facing session cookies gain Secure when TLS terminates in the client server', () => {
+  const houseCookies = [
+    'house_owner_session=opaque; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800',
+    'house_user_session=opaque; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800; Secure',
+  ];
+  assert.deepEqual(
+    namespaceHouseSessionCookiesForClient(houseCookies, true),
+    [
+      'house_client_owner_session=opaque; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800; Secure',
+      'house_client_user_session=opaque; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800; Secure',
+    ],
+  );
+  assert.deepEqual(
+    namespaceHouseSessionCookiesForClient(houseCookies, false),
+    [
+      'house_client_owner_session=opaque; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800',
+      'house_client_user_session=opaque; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800; Secure',
+    ],
+  );
 });

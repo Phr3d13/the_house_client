@@ -1979,6 +1979,16 @@ function renderPaletteLibrary(entries, residentId, revision) {
         name.textContent=palette.name||"Unnamed palette";
         const rationale=document.createElement("p");
         rationale.textContent=palette.rationale||"";
+        const provenance=document.createElement("p");
+        provenance.className="palette-review-details";
+        const creator=entry.created_by||{};
+        const creatorName=creator.kind==="resident"
+            ?(residents.find(item=>item.id===creator.id)?.name||"Resident")
+            :creator.kind==="user"?"House user":creator.kind==="owner"?"House owner":"Legacy palette";
+        const approvedAt=entry.approved_at||entry.created_at;
+        const approvedDate=approvedAt&&Number.isFinite(Date.parse(approvedAt))
+            ?new Date(approvedAt).toLocaleDateString():"approval date unavailable";
+        provenance.textContent=`Created by ${creatorName} · approved ${approvedDate}`;
         const swatches=document.createElement("div");
         swatches.className="palette-swatches";
         for(const field of ["primary","accent","background","surface","text","muted","user_message","assistant_message","border","link"]){
@@ -2063,7 +2073,7 @@ function renderPaletteLibrary(entries, residentId, revision) {
             editor.appendChild(save);row.appendChild(editor);button.textContent="Hide editor";
         });
         actions.append(previewButton,restore,favorite,duplicate,customize);
-        row.append(name,rationale,swatches,preview,actions,status);
+        row.append(name,rationale,provenance,swatches,preview,actions,status);
         panel.appendChild(row);
     }
     chatContainer.appendChild(panel);

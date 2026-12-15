@@ -8,6 +8,8 @@ A focused local chat and work interface for The House AI residents. House admini
 - Read-only resident list and resident selection.
 - Canonical conversation history and conversation discovery.
 - Authenticated Server-Sent Events for incremental assistant output, turn lifecycle, and tool activity.
+- Live resident lifecycle/work-state updates on resident cards, including queued work, active work, rest, owner pause, and inference-slot waits; reconnects refresh from House's authoritative lifecycle snapshot.
+- Per-tab authenticated human-interaction leases so House can prioritize an active conversation and safely yield an autonomous slice at an inference boundary.
 - Safe Markdown rendering for user and assistant messages, including live output.
 - Separate assistant message segments around tool calls, with human-readable tool-use notices.
 - Durable tool-use notices reconstructed from the House conversation journal.
@@ -15,6 +17,8 @@ A focused local chat and work interface for The House AI residents. House admini
 - Resident-authored visual identity palettes, with House contrast checks and owner approval before application.
 - Cross-client conversation synchronization and durable checkpoint recovery after refresh/reconnect.
 - Active-turn cancellation and guarded recovery for unresolved runtime operations.
+- Checkpoint-preserving cooperative yield when a resident's autonomous work gives way to a human interaction or interjection.
+- Distinct lifecycle visibility for resident work, human participation, and model/runtime activity; the client does not infer durable work state from a typing indicator.
 
 Resident creation and configuration, model/provider settings, autonomy controls, capability permissions, tool-proposal administration, Memory Palace browsing, and system diagnostics remain in the server WebUI.
 

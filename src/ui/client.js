@@ -1931,7 +1931,10 @@ function renderPaletteReviewCard(proposal, residentId, revision) {
             status.textContent = decision === "approved"
                 ? (activate ? "Palette approved, saved, and applied." : "Palette saved to library; active theme unchanged.")
                 : "Palette declined.";
-            if (decision === "approved" && activate && revision === residentSelectionRevision) applyResidentPalette(result.data.active_palette);
+            if (decision === "approved" && revision === residentSelectionRevision) {
+                await loadResidentVisualIdentity(residentId, revision);
+                if (activate) applyResidentPalette(result.data.active_palette);
+            }
             window.setTimeout(() => card.remove(), 1800);
         } catch (error) {
             status.textContent = `Could not record decision: ${error.message}`;
@@ -2012,7 +2015,8 @@ function renderPaletteLibrary(entries, residentId, revision) {
                     applyResidentPalette(result.data?.active_palette||null);
                     status.textContent="Palette restored and applied.";
                 }else{
-                    status.textContent=action==="favorite"?"Favorite updated.":"Palette duplicated.";
+                    status.textContent=action==="favorite"?"Favorite updated."
+                        :action==="duplicate"?"Palette duplicated.":"Palette variation saved.";
                     await loadResidentVisualIdentity(residentId,revision);
                 }
             }catch(error){status.textContent=error.message;button.disabled=false;}
@@ -2029,7 +2033,36 @@ function renderPaletteLibrary(entries, residentId, revision) {
         const restore=makeButton("Restore / apply",button=>call(button,"activate"));
         const favorite=makeButton(entry.favorite?"Unfavorite":"Favorite",button=>call(button,"favorite",{favorite:!entry.favorite}));
         const duplicate=makeButton("Duplicate",button=>call(button,"duplicate"));
-        actions.append(previewButton,restore,favorite,duplicate);
+        const customize=makeButton("Customize",button=>{
+            let editor=row.querySelector(".palette-library-editor");
+            if(editor){editor.remove();button.textContent="Customize";return;}
+            editor=document.createElement("div");
+            editor.className="palette-library-editor";
+            const nameInput=document.createElement("input");
+            nameInput.type="text";nameInput.maxLength=80;nameInput.value=palette.name||"";
+            nameInput.setAttribute("aria-label","Palette name");
+            const rationaleInput=document.createElement("textarea");
+            rationaleInput.maxLength=500;rationaleInput.value=palette.rationale||"";
+            rationaleInput.setAttribute("aria-label","Palette rationale");
+            editor.append(nameInput,rationaleInput);
+            const colorInputs={};
+            for(const field of ["primary","accent","background","surface","text","muted","user_message","assistant_message","border","link"]){
+                const label=document.createElement("label");
+                label.textContent=field.replaceAll("_"," ");
+                const input=document.createElement("input");
+                input.type="color";input.value=/^#[0-9a-f]{6}$/i.test(palette[field]||"")?palette[field]:"#808080";
+                input.setAttribute("aria-label",label.textContent);
+                label.appendChild(input);editor.appendChild(label);colorInputs[field]=input;
+            }
+            const save=document.createElement("button");
+            save.type="button";save.className="btn btn-primary";save.textContent="Save variation";
+            save.addEventListener("click",()=>call(save,"update",{
+                name:nameInput.value,rationale:rationaleInput.value,
+                ...Object.fromEntries(Object.entries(colorInputs).map(([field,input])=>[field,input.value])),
+            }));
+            editor.appendChild(save);row.appendChild(editor);button.textContent="Hide editor";
+        });
+        actions.append(previewButton,restore,favorite,duplicate,customize);
         row.append(name,rationale,swatches,preview,actions,status);
         panel.appendChild(row);
     }

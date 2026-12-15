@@ -1916,30 +1916,38 @@ function renderPaletteReviewCard(proposal, residentId, revision) {
     actions.className = "contextual-approval-actions";
     const status = document.createElement("p");
     status.className = "approval-decision-status";
-    const decide = async decision => {
+    const decide = async (decision, activate = true) => {
         for (const button of actions.querySelectorAll("button")) button.disabled = true;
-        status.textContent = decision === "approved" ? "Applying palette…" : "Declining proposal…";
+        status.textContent = decision === "approved"
+            ? (activate ? "Approving and applying…" : "Saving to palette library…")
+            : "Declining proposal…";
         try {
             const response = await apiFetch(`${API_BASE_URL}/residents/${encodeURIComponent(residentId)}/visual-identity/proposals/${encodeURIComponent(proposal.id)}/decision`, {
                 method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ decision }),
+                body: JSON.stringify({ decision, ...(decision === "approved" ? { activate } : {}) }),
             });
             const result = await response.json();
             if (!response.ok || !result.success) throw new Error(result.error || `Request failed: ${response.status}`);
-            status.textContent = decision === "approved" ? "Palette approved and applied." : "Palette declined.";
-            if (decision === "approved" && revision === residentSelectionRevision) applyResidentPalette(result.data.active_palette);
+            status.textContent = decision === "approved"
+                ? (activate ? "Palette approved, saved, and applied." : "Palette saved to library; active theme unchanged.")
+                : "Palette declined.";
+            if (decision === "approved" && activate && revision === residentSelectionRevision) applyResidentPalette(result.data.active_palette);
             window.setTimeout(() => card.remove(), 1800);
         } catch (error) {
             status.textContent = `Could not record decision: ${error.message}`;
             for (const button of actions.querySelectorAll("button")) button.disabled = false;
         }
     };
-    for (const [label, decision] of [["Approve palette", "approved"], ["Decline", "rejected"]]) {
+    for (const [label, decision, activate] of [
+        ["Approve and apply", "approved", true],
+        ["Save to library only", "approved", false],
+        ["Decline", "rejected", true],
+    ]) {
         const button = document.createElement("button");
         button.className = "btn btn-primary";
         button.type = "button";
         button.textContent = label;
-        button.addEventListener("click", () => decide(decision));
+        button.addEventListener("click", () => decide(decision, activate));
         actions.appendChild(button);
     }
     card.append(title, rationale, swatches, actions, status);

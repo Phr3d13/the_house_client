@@ -24,6 +24,15 @@ test('standalone palette library opens from the workspace header instead of the 
   assert.ok(ui.includes('event.key !== "Escape"'));
 });
 
+test('standalone client restores the last selected resident and valid conversation across reloads', () => {
+  assert.ok(ui.includes('rememberResidentSelection(residentId)'));
+  assert.ok(ui.includes('rememberedResidentSelection()'));
+  assert.ok(ui.includes('resolveResidentSelection(residents, rememberedResidentSelection())'));
+  assert.ok(ui.includes('resolveConversationSelection('));
+  assert.ok(ui.includes('rememberConversationSelection(selectedResidentId, targetConversationId)'));
+  assert.ok(ui.includes('readActiveConversationId('));
+  assert.ok(!ui.includes('sessionStorage.getItem("house.activeConversation.'));
+});
 test('standalone client exposes preview, restore, favorites, duplicates, and editable palette variations', () => {
   for (const label of ['Preview', 'Restore / apply', 'Favorite', 'Duplicate', 'Customize', 'Save variation', 'Save to library only']) {
     assert.ok(ui.includes(label), `missing palette library control: ${label}`);

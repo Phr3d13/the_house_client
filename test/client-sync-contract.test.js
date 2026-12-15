@@ -376,8 +376,7 @@ test('live chat updates preserve DOM nodes and skip unchanged snapshot work', ()
   assert.ok(html.includes('.live-stream-message[data-render-mode="plain"] .message-content { white-space: pre-wrap; }'));
   assert.ok(client.includes('if (changedOnly && !stream.snapshotRenderPending) continue;'));
   assert.ok(client.includes('renderActiveStreamsForResident(residentId, { changedOnly: true })'));
-  assert.ok(client.includes('insertionAnchor.nextElementSibling !== notice'));
-  assert.ok(client.includes('if (notice.textContent !== noticeText) notice.textContent = noticeText;'));
+  assert.ok(liveRenderer.includes('renderToolUseGroupElement(message, item.calls, residentName)'));
   assert.ok(client.includes('threadSignature !== conversationThreadOptionsSignature'));
   assert.ok(client.includes('targetSignature !== conversationTargetOptionsSignature'));
 });

@@ -1886,6 +1886,7 @@ async function loadResidentVisualIdentity(residentId, revision = residentSelecti
         for (const proposal of pending) {
             if (!renderedIds.has(proposal.id)) renderPaletteReviewCard(proposal, residentId, revision);
         }
+        renderPaletteLibrary(identity.palette_library || [], residentId, revision);
     } catch (error) {
         console.warn("Resident visual identity unavailable:", error.message);
     }
@@ -1945,6 +1946,87 @@ function renderPaletteReviewCard(proposal, residentId, revision) {
     chatContainer.appendChild(card);
 }
 
+
+function renderPaletteLibrary(entries, residentId, revision) {
+    chatContainer.querySelector(".palette-library-card")?.remove();
+    const library = Array.isArray(entries) ? entries : [];
+    if (!library.length || residentId !== selectedResidentId || revision !== residentSelectionRevision) return;
+    const panel = document.createElement("section");
+    panel.className = "message system palette-library-card";
+    const heading = document.createElement("strong");
+    heading.textContent = "Palette library";
+    const description = document.createElement("p");
+    description.textContent = "Approved palettes are stored independently of the active theme.";
+    panel.append(heading, description);
+    for (const entry of [...library].sort((a,b) =>
+        Number(Boolean(b.favorite))-Number(Boolean(a.favorite)) ||
+        String(b.approved_at||b.created_at||"").localeCompare(String(a.approved_at||a.created_at||"")))) {
+        const palette=entry.palette||{};
+        const row=document.createElement("div");
+        row.className="palette-library-entry";
+        const name=document.createElement("strong");
+        name.textContent=palette.name||"Unnamed palette";
+        const rationale=document.createElement("p");
+        rationale.textContent=palette.rationale||"";
+        const swatches=document.createElement("div");
+        swatches.className="palette-swatches";
+        for(const field of ["primary","accent","background","surface","text","muted","user_message","assistant_message","border","link"]){
+            const color=palette[field];
+            if(typeof color!=="string"||!/^#[0-9a-f]{6}$/i.test(color))continue;
+            const swatch=document.createElement("span");
+            swatch.className="palette-swatch";
+            swatch.style.backgroundColor=color;
+            swatch.title=`${field.replaceAll("_"," ")}: ${color}`;
+            swatches.appendChild(swatch);
+        }
+        const preview=document.createElement("div");
+        preview.className="palette-library-preview";
+        const actions=document.createElement("div");
+        actions.className="contextual-approval-actions";
+        const status=document.createElement("p");
+        status.className="approval-decision-status";
+        const makeButton=(label,handler)=>{
+            const button=document.createElement("button");
+            button.type="button";button.className="btn btn-secondary";button.textContent=label;
+            button.addEventListener("click",()=>void handler(button));
+            return button;
+        };
+        const call=async(button,action,body={})=>{
+            button.disabled=true;status.textContent="Saving…";
+            try{
+                const response=await apiFetch(
+                    `${API_BASE_URL}/residents/${encodeURIComponent(residentId)}/visual-identity/library/${encodeURIComponent(entry.id)}/${action}`,
+                    {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}
+                );
+                const result=await response.json();
+                if(!response.ok||!result.success)throw new Error(result.error||"Palette library action failed");
+                if(action==="activate"){
+                    applyResidentPalette(result.data?.active_palette||null);
+                    status.textContent="Palette restored and applied.";
+                }else{
+                    status.textContent=action==="favorite"?"Favorite updated.":"Palette duplicated.";
+                    await loadResidentVisualIdentity(residentId,revision);
+                }
+            }catch(error){status.textContent=error.message;button.disabled=false;}
+        };
+        const previewButton=makeButton("Preview",button=>{
+            if(preview.childNodes.length){preview.replaceChildren();button.textContent="Preview";return;}
+            preview.style.cssText=`padding:10px;border-radius:8px;background:${palette.background||"#222"};color:${palette.text||"#fff"};border:1px solid ${palette.border||"#666"}`;
+            const sample=document.createElement("strong");
+            sample.textContent=palette.name||"Palette preview";
+            const note=document.createElement("p");
+            note.textContent="Preview only; the active theme has not changed.";
+            preview.append(sample,note);button.textContent="Hide preview";
+        });
+        const restore=makeButton("Restore / apply",button=>call(button,"activate"));
+        const favorite=makeButton(entry.favorite?"Unfavorite":"Favorite",button=>call(button,"favorite",{favorite:!entry.favorite}));
+        const duplicate=makeButton("Duplicate",button=>call(button,"duplicate"));
+        actions.append(previewButton,restore,favorite,duplicate);
+        row.append(name,rationale,swatches,preview,actions,status);
+        panel.appendChild(row);
+    }
+    chatContainer.appendChild(panel);
+}
 
 const inferenceUsagePanel = document.getElementById("inferenceUsagePanel");
 const inferenceUsageSummary = document.getElementById("inferenceUsageSummary");
@@ -2684,6 +2766,14 @@ function renderConversationMessages(messages, toolCalls = [], turnTimings = []) 
     for (const call of toolCalls) renderToolCallNotice(call);
 }
 
+function residentNameForToolCall(source) {
+    const residentId = typeof source === "string" ? source : source?.resident_id;
+    if (typeof residentId === "string") {
+        return residents.find(item => item.id === residentId)?.name || "Resident";
+    }
+    return typeof source?.resident_name === "string" ? source.resident_name : "Resident";
+}
+
 function renderToolCallNotice(call) {
     if (!call || typeof call.call_id !== "string" || typeof call.turn_id !== "string") return;
 
@@ -2710,19 +2800,20 @@ function renderToolCallNotice(call) {
     notice.dataset.toolCallId = call.call_id;
     notice.dataset.toolTurnId = call.turn_id;
     const capability = String(call.capability || "unknown capability");
+    const residentName = residentNameForToolCall(call);
     const target = typeof call.display_target === "string" && call.display_target.trim()
         ? call.display_target.trim()
         : "";
     const labels = {
-        awaiting_approval: `Jarvis requested ${capability}; waiting for approval.`,
-        requested: `Jarvis requested ${capability}.`,
-        executing: `Jarvis is using ${capability}.`,
-        succeeded: `Jarvis used ${capability}.`,
-        failed: `Jarvis tried ${capability}, but it failed.`,
-        not_executed: `Jarvis did not execute ${capability}.`,
-        uncertain: `Jarvis used ${capability}; the outcome is uncertain.`,
+        awaiting_approval: `${residentName} requested ${capability}; waiting for approval.`,
+        requested: `${residentName} requested ${capability}.`,
+        executing: `${residentName} is using ${capability}.`,
+        succeeded: `${residentName} used ${capability}.`,
+        failed: `${residentName} tried ${capability}, but it failed.`,
+        not_executed: `${residentName} did not execute ${capability}.`,
+        uncertain: `${residentName} used ${capability}; the outcome is uncertain.`,
     };
-    const summary = labels[call.status] || `Jarvis requested ${capability}; status: ${String(call.status || "unknown")}.`;
+    const summary = labels[call.status] || `${residentName} requested ${capability}; status: ${String(call.status || "unknown")}.`;
     const noticeText = target ? summary + " · " + target : summary;
     if (notice.textContent !== noticeText) notice.textContent = noticeText;
     const noticeTitle = call.error ? String(call.error) : "House tool record · " + (call.status || "unknown");
@@ -3365,6 +3456,7 @@ function renderLiveStreamNow(stream) {
 
     // Rebuild this turn's transient items in their conversational order:
     // assistant text, completed tool notices, then the next assistant text.
+    const residentName = residentNameForToolCall(stream.residentId);
     const items = [];
     stream.segments.forEach((segment, index) => {
         items.push({ kind: "assistant", index, text: segment });
@@ -3423,12 +3515,12 @@ function renderLiveStreamNow(stream) {
         if (item.kind === "tool") {
             const capability = String(item.notice.capability || "unknown capability");
             const label = item.notice.status === "succeeded"
-                ? `Jarvis used ${capability}.`
+                ? `${residentName} used ${capability}.`
                 : item.notice.status === "failed"
-                    ? `Jarvis tried ${capability}, but it failed.`
+                    ? `${residentName} tried ${capability}, but it failed.`
                     : item.notice.status === "uncertain"
-                        ? `Jarvis used ${capability}; the outcome is uncertain.`
-                        : `Jarvis did not execute ${capability}.`;
+                        ? `${residentName} used ${capability}; the outcome is uncertain.`
+                        : `${residentName} did not execute ${capability}.`;
             if (content && content.textContent !== label) content.textContent = label;
             if (status && !status.hidden) status.hidden = true;
             if (detail) {

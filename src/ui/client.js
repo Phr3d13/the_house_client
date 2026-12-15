@@ -13,6 +13,31 @@ const API_BASE_URL = `${window.location.origin}/api/v1`;
 let ownerLoginInProgress = null;
 let resolveOwnerLogin = null;
 let currentAccessRole = null;
+
+const paletteLibraryToggle = document.getElementById("paletteLibraryToggle");
+const paletteLibraryPopover = document.getElementById("paletteLibraryPopover");
+
+function setPaletteLibraryPopoverOpen(open) {
+    if (!paletteLibraryToggle || !paletteLibraryPopover) return;
+    const expanded = Boolean(open) && !paletteLibraryToggle.hidden;
+    paletteLibraryToggle.setAttribute("aria-expanded", String(expanded));
+    paletteLibraryPopover.hidden = !expanded;
+}
+
+paletteLibraryToggle?.addEventListener("click", () => {
+    setPaletteLibraryPopoverOpen(paletteLibraryToggle.getAttribute("aria-expanded") !== "true");
+});
+
+document.addEventListener("pointerdown", event => {
+    if (paletteLibraryToggle?.contains(event.target) || paletteLibraryPopover?.contains(event.target)) return;
+    setPaletteLibraryPopoverOpen(false);
+});
+
+document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || paletteLibraryPopover?.hidden) return;
+    setPaletteLibraryPopoverOpen(false);
+    paletteLibraryToggle?.focus();
+});
 let ownerDisplayName = "Owner";
 
 function isLoopbackClientPage() {
@@ -1959,16 +1984,31 @@ function renderPaletteReviewCard(proposal, residentId, revision) {
 
 
 function renderPaletteLibrary(entries, residentId, revision) {
-    chatContainer.querySelector(".palette-library-card")?.remove();
+    const wasOpen = paletteLibraryToggle?.getAttribute("aria-expanded") === "true";
+    paletteLibraryPopover?.replaceChildren();
     const library = Array.isArray(entries) ? entries : [];
-    if (!library.length || residentId !== selectedResidentId || revision !== residentSelectionRevision) return;
+    const available = library.length > 0 && residentId === selectedResidentId && revision === residentSelectionRevision;
+    if (paletteLibraryToggle) paletteLibraryToggle.hidden = !available;
+    if (!available) {
+        setPaletteLibraryPopoverOpen(false);
+        return;
+    }
     const panel = document.createElement("section");
-    panel.className = "message system palette-library-card";
+    panel.className = "palette-library-panel palette-library-card";
     const heading = document.createElement("strong");
     heading.textContent = "Palette library";
     const description = document.createElement("p");
     description.textContent = "Approved palettes are stored independently of the active theme.";
-    panel.append(heading, description);
+    const header = document.createElement("div");
+    header.className = "palette-library-header";
+    const closeButton = document.createElement("button");
+    closeButton.type = "button";
+    closeButton.className = "palette-library-close";
+    closeButton.textContent = "×";
+    closeButton.setAttribute("aria-label", "Close palette library");
+    closeButton.addEventListener("click", () => setPaletteLibraryPopoverOpen(false));
+    header.append(heading, closeButton);
+    panel.append(header, description);
     for (const entry of [...library].sort((a,b) =>
         Number(Boolean(b.favorite))-Number(Boolean(a.favorite)) ||
         String(b.approved_at||b.created_at||"").localeCompare(String(a.approved_at||a.created_at||"")))) {
@@ -2076,7 +2116,8 @@ function renderPaletteLibrary(entries, residentId, revision) {
         row.append(name,rationale,provenance,swatches,preview,actions,status);
         panel.appendChild(row);
     }
-    chatContainer.appendChild(panel);
+    paletteLibraryPopover.appendChild(panel);
+    setPaletteLibraryPopoverOpen(wasOpen);
 }
 
 const inferenceUsagePanel = document.getElementById("inferenceUsagePanel");
@@ -2163,6 +2204,7 @@ async function loadInferenceUsage(residentId = selectedResidentId) {
 }
 
 async function selectResident(residentId) {
+    setPaletteLibraryPopoverOpen(false);
     const revision = ++residentSelectionRevision;
     const changingResident = selectedResidentId !== residentId;
     if (changingResident) applyResidentPalette(null);

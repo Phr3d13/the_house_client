@@ -3,12 +3,25 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const ui = await readFile(new URL('../src/ui/client.js', import.meta.url), 'utf8');
+const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 
 test('standalone client attributes live and persisted tool notices to the originating resident', () => {
   assert.match(ui, /function residentNameForToolCall/);
   assert.match(ui, /residentNameForToolCall\(call\)/);
   assert.match(ui, /residentNameForToolCall\(stream\.residentId\)/);
   assert.doesNotMatch(ui, /Jarvis (?:requested|used|is using|tried|did not execute|is waiting)/);
+});
+
+test('standalone palette library opens from the workspace header instead of the message history', () => {
+  assert.ok(html.includes('id="paletteLibraryToggle"'));
+  assert.ok(html.includes('id="paletteLibraryPopover"'));
+  assert.ok(ui.includes('paletteLibraryPopover.appendChild(panel)'));
+  const start = ui.indexOf('function renderPaletteLibrary(');
+  const end = ui.indexOf('const inferenceUsagePanel', start);
+  const renderer = ui.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(!renderer.includes('chatContainer.appendChild(panel)'));
+  assert.ok(ui.includes('event.key !== "Escape"'));
 });
 
 test('standalone client exposes preview, restore, favorites, duplicates, and editable palette variations', () => {

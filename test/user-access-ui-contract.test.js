@@ -74,7 +74,8 @@ test('human user sessions apply active palettes and can review pending resident 
   const reviewStart = client.indexOf('function renderPaletteReviewCard(');
   const reviewEnd = client.indexOf('const inferenceUsagePanel', reviewStart);
   const review = client.slice(reviewStart, reviewEnd);
-  assert.ok(review.includes('Approve palette'));
+  assert.ok(review.includes('Approve and apply'));
+  assert.ok(review.includes('Save to library only'));
   assert.ok(review.includes('Decline'));
   assert.ok(review.includes('/visual-identity/proposals/'));
 });

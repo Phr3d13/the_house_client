@@ -67,7 +67,7 @@ test('tool notices wait for their originating prompt and reconcile by live call 
 test('tool-use notices are visible live and reconstructed from durable House state', () => {
   assert.match(client, /renderToolCallNotice/);
   assert.match(client, /tool_calls/);
-  assert.match(client, /Jarvis used \$\{capability\}/);
+  assert.match(client, /\$\{residentName\} used \$\{capability\}/);
 });
 
 test('Markdown underscore emphasis does not consume underscores inside capability identifiers', () => {
@@ -198,7 +198,8 @@ test('resident visual identity is fetched from House and only owner-approved pal
   assert.match(client, /loadResidentVisualIdentity/);
   assert.match(client, /visual-identity/);
   assert.match(client, /applyResidentPalette\(identity\.active_palette\)/);
-  assert.match(client, /Approve palette/);
+  assert.match(client, /Approve and apply/);
+  assert.match(client, /Save to library only/);
   assert.match(client, /Decline/);
   assert.match(client, /visual-identity\/proposals/);
   assert.match(html, /--house-bg/);

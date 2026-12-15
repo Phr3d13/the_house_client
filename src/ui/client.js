@@ -1,3 +1,9 @@
+import {
+    readActiveResidentId,
+    writeActiveResidentId,
+    readActiveConversationId,
+    writeActiveConversationId,
+} from "./active-workspace.js";
 import { getStandaloneCapabilityOutcomes, getStandaloneProviderOutcomes } from "./work-recovery-counts.js";
 
 /**
@@ -13,6 +19,28 @@ const API_BASE_URL = `${window.location.origin}/api/v1`;
 let ownerLoginInProgress = null;
 let resolveOwnerLogin = null;
 let currentAccessRole = null;
+
+let activeWorkspaceLocalStorage = null;
+let activeWorkspaceSessionStorage = null;
+try { activeWorkspaceLocalStorage = window.localStorage; } catch {}
+try { activeWorkspaceSessionStorage = window.sessionStorage; } catch {}
+
+function rememberResidentSelection(residentId) {
+    writeActiveResidentId(activeWorkspaceLocalStorage, activeWorkspaceSessionStorage, currentAccessRole, residentId);
+}
+
+function rememberedResidentSelection() {
+    return readActiveResidentId(activeWorkspaceLocalStorage, activeWorkspaceSessionStorage, currentAccessRole);
+}
+
+function rememberConversationSelection(residentId, conversationId) {
+    writeActiveConversationId(activeWorkspaceLocalStorage, activeWorkspaceSessionStorage, currentAccessRole, residentId, conversationId);
+}
+
+function rememberedConversationSelection(residentId) {
+    return readActiveConversationId(activeWorkspaceLocalStorage, activeWorkspaceSessionStorage, currentAccessRole, residentId);
+}
+
 
 const paletteLibraryToggle = document.getElementById("paletteLibraryToggle");
 const paletteLibraryPopover = document.getElementById("paletteLibraryPopover");
@@ -2210,6 +2238,7 @@ async function selectResident(residentId) {
     if (changingResident) applyResidentPalette(null);
     setHumanInteractionEngaged(false);
     selectedResidentId = residentId;
+    rememberResidentSelection(residentId);
     activeConversationId = null;
     syncHumanInteractionTarget();
     conversationParticipants = [];
@@ -2266,15 +2295,13 @@ async function loadConversations(residentId, revision = residentSelectionRevisio
         discoveryParseMs = performance.now() - discoveryParseStartedAt;
         if (revision !== residentSelectionRevision || residentId !== selectedResidentId) return;
         conversations = result.data || [];
-        let preferredConversationId = activeConversationId;
-        try {
-            preferredConversationId = sessionStorage.getItem("house.activeConversation." + currentAccessRole + "." + residentId) || preferredConversationId;
-        } catch {}
+        const preferredConversationId = rememberedConversationSelection(residentId) || activeConversationId;
         const preferredConversation = conversations.find(item => item.id === preferredConversationId) || conversations[0] || null;
         if (preferredConversation) {
             await loadConversationHistory(preferredConversation.id, revision);
         } else {
             activeConversationId = null;
+            rememberConversationSelection(residentId, null);
             renderConversationToolbar();
             showEmptyState("No conversation yet. Send a message to start one.");
         }
@@ -2304,7 +2331,7 @@ async function loadConversationHistory(conversationId, revision = residentSelect
     if (activeConversationId !== conversationId) setHumanInteractionEngaged(false);
     activeConversationId = conversationId;
     syncHumanInteractionTarget();
-    try { sessionStorage.setItem("house.activeConversation." + currentAccessRole + "." + selectedResidentId, conversationId); } catch {}
+    rememberConversationSelection(residentId, conversationId);
     renderConversationToolbar();
     chatContainer.innerHTML = "";
     resetChatScrollFollow();
@@ -2392,6 +2419,7 @@ async function syncConversationState() {
             updateTurnControls();
             if (activeConversationId) {
                 activeConversationId = null;
+                rememberConversationSelection(residentId, null);
                 renderConversationToolbar();
                 chatFollowingLatest = true; updateChatLatestButton();
                 chatContainer.innerHTML = "";
@@ -2402,6 +2430,7 @@ async function syncConversationState() {
         }
         if (activeConversationId !== selectedConversation.id) {
             activeConversationId = selectedConversation.id;
+            rememberConversationSelection(residentId, activeConversationId);
             renderConversationToolbar();
             chatFollowingLatest = true;
             updateChatLatestButton();
@@ -3269,7 +3298,10 @@ async function sendMessage() {
                 throw new Error(convResult.error || `Failed to create conversation: ${convResponse.status}`);
             }
             targetConversationId = convResult.data.id;
-            if (selectionRevision === residentSelectionRevision) activeConversationId = targetConversationId;
+            if (selectionRevision === residentSelectionRevision) {
+                activeConversationId = targetConversationId;
+                rememberConversationSelection(selectedResidentId, targetConversationId);
+            }
         }
 
         // Complete the lease acquisition before the owner message enters
@@ -4349,7 +4381,11 @@ async function init() {
     });
     window.addEventListener("blur", () => setHumanInteractionPageActive());
 
-    if (residents.length > 0) await selectResident(residents[0].id);
+    if (residents.length > 0) {
+        const rememberedId = rememberedResidentSelection();
+        const rememberedResident = residents.find(resident => resident.id === rememberedId);
+        await selectResident(rememberedResident?.id || residents[0].id);
+    }
     setHumanInteractionPageActive();
 
     const resizeComposer = () => {

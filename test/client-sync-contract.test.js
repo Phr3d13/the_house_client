@@ -56,13 +56,21 @@ test('assistant output remains split into separate bubbles around tool calls', (
 
 test('tool notices wait for their originating prompt and reconcile by live call ID', () => {
   assert.ok(client.includes("payload.data?.user_message?.id || payload.user_message_id"));
-  assert.ok(client.includes("dataset.toolCallId = item.notice.callId"));
+  assert.ok(client.includes("group.dataset.toolCallId = latest.call_id"));
   assert.ok(client.includes("tool-use-notice live-tool-notice"));
   assert.ok(client.includes("if (!userMessage)"));
-  assert.ok(client.includes("notice.remove();"));
+  assert.ok(client.includes("existingGroup?.remove();"));
   assert.ok(!client.includes("else chatContainer.appendChild(notice)"));
   assert.ok(client.includes("Keep it detached until"));
   assert.ok(client.includes("if (element.parentElement === chatContainer) element.remove()"));
+});
+test('tool calls are collapsed into one expandable summary with the newest call and total count', () => {
+  assert.match(client, /function renderToolUseGroupElement\(group, calls, residentName\)/);
+  assert.match(client, /const latest = orderedCalls\.at\(-1\)/);
+  assert.match(client, /tool-use-group-count/);
+  assert.match(client, /kind: "tool-group"/);
+  assert.match(html, /\.tool-use-group > summary/);
+  assert.match(html, /\.tool-use-group-calls/);
 });
 test('tool-use notices are visible live and reconstructed from durable House state', () => {
   assert.match(client, /renderToolCallNotice/);

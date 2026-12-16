@@ -2933,6 +2933,11 @@ function renderMessage(message) {
         speaker.textContent = "House";
     } else if (message.role === "user" && messageSource === "house-agency-cycle") {
         speaker.textContent = "House";
+    } else if (message.role === "user" && metadata.optimistic_sender === true) {
+        // The optimistic bubble is local-only; do not attribute it to the
+        // House owner while the server is still resolving its real sender.
+        speaker.classList.add("human-user-speaker");
+        speaker.textContent = "You";
     } else if (message.role === "user") {
         speaker.classList.add("owner-speaker");
         speaker.textContent = ownerDisplayName;
@@ -3344,7 +3349,7 @@ async function interjectActiveWorkRun() {
 
         const messageId = crypto.randomUUID();
         const source = currentAccessRole === "user" ? "user_interjection" : "owner_interjection";
-        const metadata = { source, interjection_after_turn_id: precedingTurnId };
+        const metadata = { source, interjection_after_turn_id: precedingTurnId, optimistic_sender: true };
         const optimisticMessage = {
             id: messageId,
             role: "user",
@@ -3441,6 +3446,7 @@ async function sendMessage() {
         content: text || `📷 ${selectedFiles.length} image${selectedFiles.length === 1 ? "" : "s"} attached`,
         resident_id: targetResidentId,
         conversation_id: targetConversationId,
+        metadata: { optimistic_sender: true },
         created_at: new Date(promptStartedAt).toISOString()
     };
     renderMessage(optimisticMessage);

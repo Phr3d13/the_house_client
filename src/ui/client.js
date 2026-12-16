@@ -428,7 +428,7 @@ function renderConversationToolbar() {
         groupTargetResidentId = targetValue;
     }
     conversationInvitationsButton.hidden = currentAccessRole !== "user";
-    addConversationParticipantButton.hidden = currentAccessRole !== "user" || !activeConversationId || !conversationParticipants.some(item => item.participant_kind === "user" && item.status === "accepted" && item.participant_id === currentHouseUserId);
+    addConversationParticipantButton.hidden = currentAccessRole !== "user" || !activeConversationId;
     addConversationParticipantButton.disabled = !conversationParticipants.some(item => item.participant_kind === "resident" && item.status === "accepted");
 }
 async function createConversationThread() {
@@ -455,7 +455,7 @@ async function createConversationThread() {
 
 
 async function openAddConversationParticipant() {
-    if (currentAccessRole !== "owner" || !activeConversationId) return;
+    if (currentAccessRole !== "user" || !activeConversationId) return;
     const residentIds = conversationParticipants
         .filter(item => item.participant_kind === "resident" && item.status === "accepted")
         .map(item => item.participant_id);

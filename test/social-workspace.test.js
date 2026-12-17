@@ -35,6 +35,7 @@ test("standalone Social experience contains consent requests and direct messagin
   assert.match(source, /Withdraw/);
   assert.match(source, /Send message/);
   assert.ok(source.includes("/messages?limit=100&offset="), "human direct history is paginated");
+  assert.ok(source.includes("resident turn ended as " + delivery), "failed recipient turns are not reported as sent");
 });
 
 test("standalone client never assigns the owner role to its Social workspace", async () => {

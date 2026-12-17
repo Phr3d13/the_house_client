@@ -15,12 +15,14 @@ import { getStandaloneCapabilityOutcomes, getStandaloneProviderOutcomes } from "
 
 import { describeHostResourceStatus } from "./host-resource-status.js";
 import { HumanInteractionLeaseController } from "./human-interaction-lease.js";
+import { HouseSocialWorkspace } from "./social-workspace.js";
 
 const API_BASE_URL = `${window.location.origin}/api/v1`;
 
 let ownerLoginInProgress = null;
 let resolveOwnerLogin = null;
 let currentAccessRole = null;
+let socialWorkspace = null;
 
 let activeWorkspaceLocalStorage = null;
 let activeWorkspaceSessionStorage = null;
@@ -75,9 +77,36 @@ function isLoopbackClientPage() {
     return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(hostname);
 }
 
+
+const chatWorkspacePanel = document.getElementById("chatWorkspacePanel");
+const socialWorkspacePanel = document.getElementById("socialWorkspacePanel");
+const chatWorkspaceTab = document.getElementById("chatWorkspaceTab");
+const socialWorkspaceTab = document.getElementById("socialWorkspaceTab");
+
+function setWorkspaceMode(mode) {
+    const next = mode === "social" && currentAccessRole === "user" ? "social" : "chat";
+    chatWorkspacePanel.hidden = next !== "chat";
+    socialWorkspacePanel.hidden = next !== "social";
+    chatWorkspaceTab.classList.toggle("is-active", next === "chat");
+    socialWorkspaceTab.classList.toggle("is-active", next === "social");
+    chatWorkspaceTab.setAttribute("aria-current", next === "chat" ? "page" : "false");
+    socialWorkspaceTab.setAttribute("aria-current", next === "social" ? "page" : "false");
+    if (next === "social") {
+        setHumanInteractionEngaged(false);
+        socialWorkspace?.show();
+    } else {
+        socialWorkspace?.hide();
+    }
+}
+
+chatWorkspaceTab?.addEventListener("click", () => setWorkspaceMode("chat"));
+socialWorkspaceTab?.addEventListener("click", () => setWorkspaceMode("social"));
+
 function setAccessRole(role) {
     currentAccessRole = role === "user" ? "user" : "owner";
     document.body.dataset.accessRole = currentAccessRole;
+    if (socialWorkspaceTab) socialWorkspaceTab.hidden = currentAccessRole !== "user";
+    socialWorkspace?.setRole(currentAccessRole === "user" ? "user" : null);
     const ownerOnlyIds = [
         "houseSettingsBtn", "terminalConfiguratorBtn", "toolProposalsBtn",
         "editResidentBtn", "memoryPalaceBtn", "addResidentBtn",
@@ -175,6 +204,12 @@ async function apiFetch(input, init = {}) {
     }
     return fetch(input, options);
 }
+
+socialWorkspace = new HouseSocialWorkspace({
+    root: document.getElementById("socialWorkspaceRoot"),
+    apiBaseUrl: API_BASE_URL,
+    request: (url, init) => apiFetch(url, init),
+});
 
 const humanInteractionLeaseController = new HumanInteractionLeaseController({
     request: async payload => {

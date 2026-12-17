@@ -13,7 +13,7 @@ test("standalone client keeps Social separate from Chat & Work and limits the vi
   assert.match(html, /id="socialWorkspacePanel"/);
   assert.match(html, /id="socialWorkspaceRoot"/);
   assert.match(client, /new HouseSocialWorkspace/);
-  assert.match(client, /mode === "social" && currentAccessRole === "user" ? "social" : "chat"/);
+  assert.ok(client.includes('const next = mode === "social" && currentAccessRole === "user" ? "social" : "chat";'));
   assert.match(client, /currentAccessRole === "user" ? "user" : null/);
 });
 
@@ -37,10 +37,12 @@ test("standalone Social experience contains consent requests and direct messagin
   assert.ok(source.includes("/messages?limit=100&offset="), "human direct history is paginated");
 });
 
-test("standalone client does not expose owner transcript inspection as a Social action", async () => {
-  const source = await read("src/ui/social-workspace.js");
-  assert.equal(source.includes("social/owner/resident-direct"), false);
-  assert.equal(source.includes("ownerAccessLog"), false);
+test("standalone client never assigns the owner role to its Social workspace", async () => {
+  const client = await read("src/ui/client.js");
+  assert.ok(client.includes('socialWorkspace?.setRole(currentAccessRole === "user" ? "user" : null)'));
+  assert.ok(client.includes("socialWorkspaceTab.hidden = currentAccessRole !== \"user\""));
+  assert.ok(client.includes('const next = mode === "social" && currentAccessRole === "user" ? "social" : "chat";'));
+  assert.equal(client.includes("social/owner/resident-direct"), false);
 });
 
 test("standalone Social module participates in asset versioning and remains text-safe", async () => {

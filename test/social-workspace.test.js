@@ -14,7 +14,7 @@ test("standalone client keeps Social separate from Chat & Work and limits the vi
   assert.match(html, /id="socialWorkspaceRoot"/);
   assert.match(client, /new HouseSocialWorkspace/);
   assert.ok(client.includes('const next = mode === "social" && currentAccessRole === "user" ? "social" : "chat";'));
-  assert.match(client, /currentAccessRole === "user" ? "user" : null/);
+  assert.ok(client.includes('socialWorkspace?.setRole(currentAccessRole === "user" ? "user" : null)'));
 });
 
 test("standalone Social experience contains consent requests and direct messaging", async () => {

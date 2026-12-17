@@ -13,7 +13,7 @@ test("standalone client keeps Social separate from Chat & Work and limits the vi
   assert.match(html, /id="socialWorkspacePanel"/);
   assert.match(html, /id="socialWorkspaceRoot"/);
   assert.match(client, /new HouseSocialWorkspace/);
-  assert.match(client, /currentAccessRole === "user" ? "social" : "chat"/);
+  assert.match(client, /mode === "social" && currentAccessRole === "user" ? "social" : "chat"/);
   assert.match(client, /currentAccessRole === "user" ? "user" : null/);
 });
 

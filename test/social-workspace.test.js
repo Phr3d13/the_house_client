@@ -34,6 +34,7 @@ test("standalone Social experience contains consent requests and direct messagin
   assert.match(source, /Decline/);
   assert.match(source, /Withdraw/);
   assert.match(source, /Send message/);
+  assert.ok(source.includes("/messages?limit=100&offset="), "human direct history is paginated");
 });
 
 test("standalone client does not expose owner transcript inspection as a Social action", async () => {

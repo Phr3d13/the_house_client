@@ -53,7 +53,8 @@ test('standalone client remains a chat interface without owner account administr
 });
 
 test('owner and human users can invite eligible participants from the conversation toolbar', () => {
-  assert.ok(client.includes('addConversationParticipantButton.hidden = !["owner", "user"].includes(currentAccessRole) || !activeConversationId;'));
+  assert.ok(client.includes('addConversationParticipantButton.hidden = !["owner", "user"].includes(currentAccessRole);'));
+  assert.ok(client.includes('addConversationParticipantButton.disabled = !hasInviteableResident;'));
   assert.ok(client.includes('if (!["owner", "user"].includes(currentAccessRole) || !activeConversationId) return;'));
   assert.ok(client.includes('API_BASE_URL + "/conversations/" + encodeURIComponent(activeConversationId) + "/invitations"'));
 });

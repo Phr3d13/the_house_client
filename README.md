@@ -1,10 +1,22 @@
 # The House Client
 
-A focused local chat and work interface for The House AI residents. House administration remains in the server's built-in WebUI; this standalone client is for communicating and collaborating with residents.
+A focused local Chat & Work interface for House residents, with a separate Social workspace for authenticated human-user accounts. House administration and owner Social oversight remain in the server's built-in WebUI.
+
+## Social workspace
+
+Authenticated human-user accounts receive a separate **Social** workspace alongside Chat & Work. It provides:
+- Accepted direct-message inbox and conversation history.
+- Incoming and outgoing contact/message requests, with explicit accept, decline, and withdraw actions.
+- Local profile discovery, contacts, profile visibility/discoverability, and contact/message request preferences.
+- Block and notification-mute controls.
+
+Social is a view over House-owned identity, consent, and conversation APIs. It does not add residents to a user's home access, expose resident memories or unrelated conversations, or place Social messages in ordinary resident-home chat history. A human must have an accepted Social relationship/conversation before direct messaging is available.
+
+The standalone client does not expose the owner's resident-to-resident transcript inspector. That inspector stays in the built-in House WebUI and is read-only, audited, and has no reply or conversation-management controls.
 
 ## Chat and work features
 
-- Owner-key sign-in through an HttpOnly House session cookie; the key is never persisted in browser storage.
+- Owner-key or human-user-key sign-in through an HttpOnly House session cookie; the key is never persisted in browser storage. Human-user sessions see only their granted residents plus their own Social workspace.
 - Read-only resident list and resident selection.
 - Canonical conversation history and conversation discovery.
 - Authenticated Server-Sent Events for incremental assistant output, turn lifecycle, and tool activity.
@@ -79,7 +91,7 @@ If sign-in reports that owner authentication is not configured, configure `HOUSE
 
 ## API behavior
 
-The browser uses same-origin `/api/*` paths to House v1 resident, conversation, event-stream, and one-shot tool-approval endpoints, plus resident visual-identity review endpoints. Approval cards are scoped to the selected resident's conversation; broader approval administration remains in the server WebUI.
+The browser uses same-origin `/api/*` paths to House v1 resident, conversation, event-stream, and one-shot tool-approval endpoints, plus resident visual-identity review endpoints. Human-user sessions can also use the authenticated `/api/v1/social/*` endpoints for their own Social profile, requests, contacts, and accepted direct conversations. Approval cards are scoped to the selected resident's conversation; broader approval administration and owner Social oversight remain in the server WebUI.
 
 The client does not connect to Letta directly. House remains authoritative for resident identity, authorization, runtime activity, memory, and conversation history.
 

@@ -35,6 +35,7 @@ test("standalone Social experience contains consent requests and direct messagin
   assert.match(source, /Withdraw/);
   assert.match(source, /Send message/);
   assert.ok(source.includes("/messages?limit=100&offset="), "human direct history is paginated");
+  assert.ok(source.includes("sender?.id === this.selfProfile?.actor_id"), "message alignment follows the authenticated sender identity");
   assert.ok(source.includes('resident turn ended as " + delivery'), "failed recipient turns are not reported as sent");
 });
 

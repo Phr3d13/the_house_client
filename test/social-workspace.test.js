@@ -47,6 +47,7 @@ test("standalone Social experience contains consent requests and direct messagin
   assert.ok(source.includes("handleSocialEvent(type)"), "Social events trigger canonical unread reconciliation");
   assert.ok(source.includes("handleReplayReset()"), "expired event cursors trigger canonical notification reconciliation");
   assert.ok(source.includes("roleGeneration !== this.roleGeneration"), "late requests cannot leak unread state across account changes");
+  assert.ok(source.includes("requestGeneration !== this.notificationRequestGeneration"), "older unread responses cannot replace newer snapshots");
   assert.equal(source.includes("setInterval("), false, "Social view no longer polls on a timer");
 });
 

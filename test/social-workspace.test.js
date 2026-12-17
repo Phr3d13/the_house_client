@@ -27,7 +27,11 @@ test("standalone client keeps Social separate from Chat & Work and limits the vi
 });
 
 test("standalone Social experience contains consent requests and direct messaging", async () => {
-  const source = await read("src/ui/social-workspace.js");
+  const [source, html] = await Promise.all([
+    read("src/ui/social-workspace.js"),
+    read("index.html"),
+  ]);
+  assert.ok(html.includes(".house-social-message-delivery"), "delivery status labels have a compact transcript style");
   for (const path of [
     "social/inbox",
     "social/notifications?limit=",
@@ -49,6 +53,10 @@ test("standalone Social experience contains consent requests and direct messagin
   assert.ok(source.includes("/messages?limit=100&offset="), "human direct history is paginated");
   assert.ok(source.includes("sender?.id === this.selfProfile?.actor_id"), "message alignment follows the authenticated sender identity");
   assert.ok(source.includes('resident turn ended as " + delivery'), "failed recipient turns are not reported as sent");
+  assert.ok(source.includes("message.delivery_status"), "transcript messages render the durable recipient-turn status");
+  assert.ok(source.includes("Outcome uncertain — do not resend"), "uncertain outcomes explicitly prevent blind resend");
+  assert.ok(source.includes("message.delivery_updated_at"), "status timestamps survive reconnects with transcript snapshots");
+  assert.ok(source.includes("house-social-message-delivery"), "delivery state has its own accessible label");
   assert.ok(source.includes('["notifications", "Notifications"]'), "human navigation includes a notification center");
   assert.ok(source.includes("handleSocialEvent(type)"), "Social events trigger canonical unread reconciliation");
   assert.ok(source.includes("handleReplayReset()"), "expired event cursors trigger canonical notification reconciliation");

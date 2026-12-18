@@ -43,3 +43,14 @@ test('standalone client exposes preview, restore, favorites, duplicates, and edi
   assert.match(ui, /Created by/);
   assert.match(ui, /visual-identity\/proposals/);
 });
+
+
+test('standalone resident lifecycle distinguishes owner pauses from House safety holds', () => {
+  assert.match(ui, /function describeSystemPauseReason/);
+  assert.match(ui, /ownerPaused && systemPaused/);
+  assert.match(ui, /Paused by owner/);
+  assert.match(ui, /Paused by House/);
+  assert.match(ui, /state\.system_pause_reason/);
+  assert.match(ui, /state\?\.owner_paused \|\| state\?\.system_paused/);
+  assert.match(ui, /This is an owner pause and will not page the Doctor/);
+});

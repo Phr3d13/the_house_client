@@ -335,6 +335,8 @@ const recoveryActionInFlight = new Set();
 const residentWorkRunStates = new Map();
 const residentWorkRunsOpen = new Set();
 const workRunControlInFlight = new Set();
+const residentWorkRunsIncludeArchived = new Set();
+const residentWorkRunInspectionStates = new Map();
 
 let selectedResidentId = null;
 let inferenceUsageRevision = 0;
@@ -1057,6 +1059,14 @@ function updateResidentLiveActivity(residentId, status) {
     renderResidentList();
 }
 
+function describeSystemPauseReason(reason) {
+    const labels = {
+        provider_outcome_uncertain: "provider outcome needs review",
+        capability_outcome_uncertain: "capability outcome needs review",
+    };
+    return labels[reason] || (reason ? String(reason).replaceAll("_", " ") : "safety hold");
+}
+
 function residentLifecycleLabel(state) {
     if (!state) return "Lifecycle: loading…";
     const liveLabels = {
@@ -1069,8 +1079,15 @@ function residentLifecycleLabel(state) {
         preparing_runtime: "Preparing runtime",
         outcome_uncertain: "Turn uncertain",
     };
+    const ownerPaused = state.owner_paused === true;
+    const systemPaused = state.system_paused === true || ["provider_outcome_uncertain", "capability_outcome_uncertain"].includes(state.reason);
+    const activeSystemHold = ["provider_outcome_uncertain", "capability_outcome_uncertain"].includes(state.reason);
+    if (ownerPaused && systemPaused) return "Paused by owner + House safety hold";
+    if (ownerPaused) return "Paused by owner";
+    if (systemPaused) return activeSystemHold
+        ? `Paused by House · ${describeSystemPauseReason(state.reason || state.system_pause_reason)}`
+        : "Paused by House · review complete; owner resume required";
     if (state.live_turn_status && liveLabels[state.live_turn_status]) return liveLabels[state.live_turn_status];
-    if (state.owner_paused) return "Owner paused";
     if (state.scheduler?.inference_queued > 0) return "Queued for inference";
     if (state.scheduler?.deferred_busy) return "Waiting for active turn";
     // Resident-chosen rest is an explicit lifecycle decision, not stale
@@ -1100,7 +1117,7 @@ function describeResidentLifecycleStatus(status) {
         yielded_for_human_interaction: "Yielded safely while you were here",
         deferred_human_interaction: "Waiting while you are here",
         deferred_busy: "Waiting for the resident's turn queue",
-        blocked_uncertain: "Paused for outcome review",
+        blocked_uncertain: "House safety hold · outcome review required",
     };
     return labels[status] || String(status).replaceAll("_", " ");
 }
@@ -1108,7 +1125,8 @@ function describeResidentLifecycleStatus(status) {
 function residentLifecycleTitle(state) {
     if (!state) return "Lifecycle details have not loaded yet.";
     const details = [
-        state.owner_pause_reason ? `Owner pause: ${state.owner_pause_reason}` : null,
+        state.owner_paused ? `Paused by owner${state.owner_pause_reason ? `: ${state.owner_pause_reason}` : ""}` : null,
+        state.system_paused ? `Paused by House${state.system_pause_reason ? `: ${describeSystemPauseReason(state.system_pause_reason)}` : ""}` : null,
         state.rest_kind ? `Rest: ${state.rest_kind}` : null,
         state.current_action?.summary ? `Current work: ${state.current_action.summary}` : null,
         state.phase ? `Phase: ${state.phase}` : null,
@@ -1156,11 +1174,16 @@ function appendResidentLifecycleControls(residentItem, resident) {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = label;
-        button.disabled = lifecycleControlInFlight.has(resident.id) || !state;
-        button.title = action === "stop"
-            ? "Pause autonomy and cancel current autonomous work at a safe boundary."
-            : action === "pause" ? "Pause future autonomous work without cancelling the current safe slice."
-            : "Clear the owner pause; resident-chosen rest remains in effect.";
+        const activeSystemHold = ["provider_outcome_uncertain", "capability_outcome_uncertain"].includes(state?.reason);
+        button.disabled = lifecycleControlInFlight.has(resident.id) || !state || (action === "resume" && activeSystemHold);
+        button.title = action === "resume" && activeSystemHold
+            ? `House safety hold: ${describeSystemPauseReason(state.reason)}. Resolve the outcome before resuming.`
+            : action === "stop"
+            ? "Stop autonomous work at a safe boundary and apply an owner pause. This does not page the Doctor."
+            : action === "pause" ? "Pause future autonomous work without cancelling the current safe slice. This is an owner pause and will not page the Doctor."
+            : state?.system_paused
+                ? "House has reconciled the system safety hold. Resume to allow the resident to work again."
+                : "Clear the owner pause; resident-chosen rest remains in effect.";
         button.style.cssText = `padding:4px 8px;border:1px solid #555;border-radius:5px;background:${style};color:#eee;font-size:.72rem;cursor:pointer`;
         button.addEventListener("click", event => {
             event.stopPropagation();
@@ -1168,7 +1191,7 @@ function appendResidentLifecycleControls(residentItem, resident) {
         });
         controls.appendChild(button);
     };
-    if (state?.owner_paused) addButton("resume", "Resume", "#285b38");
+    if (state?.owner_paused || state?.system_paused) addButton("resume", "Resume", "#285b38");
     else addButton("pause", "Pause", "#51452a");
     addButton("stop", "Stop work", "#702f2f");
     residentItem.appendChild(controls);
@@ -1182,36 +1205,120 @@ async function refreshResidentWorkRecovery(residentId) {
     residentWorkRecoveryStates.set(residentId, result.data);
 }
 
-async function refreshResidentWorkRuns(residentId) {
+async function refreshResidentWorkRuns(residentId, options = {}) {
+    const includeArchived = typeof options.includeArchived === "boolean"
+        ? options.includeArchived
+        : residentWorkRunsIncludeArchived.has(residentId);
+    const query = new URLSearchParams({ limit: "100", offset: "0" });
+    if (includeArchived) query.set("include_archived", "true");
     const response = await apiFetch(
-        `${API_BASE_URL}/residents/${encodeURIComponent(residentId)}/work-runs?limit=20`,
+        `${API_BASE_URL}/residents/${encodeURIComponent(residentId)}/work-runs?${query.toString()}`,
         { cache: "no-store" },
     );
     const result = await response.json();
     if (!response.ok || !result.success) throw new Error(result.error || "Long-running work unavailable");
-    residentWorkRunStates.set(residentId, result.data || { runs: [] });
+    residentWorkRunStates.set(residentId, {
+        ...(result.data || { runs: [] }),
+        include_archived: includeArchived,
+    });
+}
+
+function residentWorkRunInspectionKey(residentId, runId) {
+    return JSON.stringify([residentId, runId]);
+}
+
+function appendWorkRunInspection(card, residentId, run) {
+    const inspection = residentWorkRunInspectionStates.get(residentWorkRunInspectionKey(residentId, run.id));
+    if (!inspection) return;
+
+    const section = document.createElement("section");
+    section.className = "resident-work-run-inspection";
+    if (inspection.loading) {
+        section.textContent = "Loading the durable work-run record…";
+        card.appendChild(section);
+        return;
+    }
+    if (inspection.error) {
+        section.textContent = `Inspection failed: ${inspection.error}`;
+        card.appendChild(section);
+        return;
+    }
+
+    const data = inspection.data || {};
+    const inspectedRun = data.run || run;
+    const details = document.createElement("details");
+    details.open = true;
+    const summary = document.createElement("summary");
+    summary.textContent = "Inspection details";
+    details.appendChild(summary);
+
+    const facts = document.createElement("div");
+    facts.className = "resident-work-run-detail-list";
+    const addFact = (label, value) => {
+        if (value === undefined || value === null || value === "") return;
+        const item = document.createElement("div");
+        item.className = "resident-work-run-meta";
+        item.textContent = ${label}: ${typeof value === "string" ? value : JSON.stringify(value)}`;
+        facts.appendChild(item);
+    };
+    addFact("Run ID", inspectedRun.id);
+    addFact("Objective", inspectedRun.objective || inspectedRun.description || inspectedRun.goal || inspectedRun.summary);
+    addFact("Status", inspectedRun.status);
+    addFact("Started", inspectedRun.started_at || inspectedRun.created_at);
+    addFact("Updated", inspectedRun.updated_at);
+    addFact("Last turn", inspectedRun.last_turn_id);
+    addFact("Latest checkpoint ID", inspectedRun.last_checkpoint_id);
+    if (facts.childElementCount) details.appendChild(facts);
+
+    const addJsonSection = (label, value) => {
+        const heading = document.createElement("strong");
+        heading.textContent = label;
+        details.appendChild(heading);
+        const pre = document.createElement("pre");
+        pre.className = "resident-work-run-inspection-json";
+        pre.textContent = value === null || value === undefined
+            ? "None recorded."
+            : JSON.stringify(value, null, 2);
+        details.appendChild(pre);
+    };
+    addJsonSection("Latest checkpoint", data.checkpoint || null);
+    addJsonSection("Linked work items", Array.isArray(data.work_items) ? data.work_items : []);
+    addJsonSection("Interjections", Array.isArray(data.interjections) ? data.interjections : []);
+    addJsonSection("Recovery reviews", Array.isArray(data.recovery_reviews) ? data.recovery_reviews : []);
+    section.appendChild(details);
+    card.appendChild(section);
 }
 
 function appendResidentWorkRunControls(residentItem, resident) {
-    const runs = residentWorkRunStates.get(resident.id)?.runs || [];
-    const visible = runs.filter(run => ["queued", "running", "paused", "blocked_uncertain"].includes(run.status))
-        .concat(runs.filter(run => ["completed", "failed", "cancelled", "expired"].includes(run.status)).slice(0, 2));
-    if (!visible.length) {
-        residentWorkRunsOpen.delete(resident.id);
-        return;
-    }
-    const blocked = visible.filter(run => run.status === "blocked_uncertain").length;
+    const state = residentWorkRunStates.get(resident.id);
+    if (!state) return;
+    const runs = Array.isArray(state.runs) ? state.runs : [];
+    const includeArchived = residentWorkRunsIncludeArchived.has(resident.id);
+    const activeRuns = runs.filter(run =>
+        ["queued", "running", "paused", "blocked_uncertain"].includes(run.status)
+    );
+    const terminalRuns = runs.filter(run =>
+        ["completed", "failed", "cancelled", "expired"].includes(run.status)
+    );
+    const visibleRuns = includeArchived
+        ? runs
+        : activeRuns.concat(terminalRuns.filter(run => !run.archived_at).slice(0, 2));
+    const blockedCount = visibleRuns.filter(run => run.status === "blocked_uncertain").length;
     const panelId = `resident-work-runs-${resident.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
     const wrapper = document.createElement("div");
     wrapper.className = "resident-work-runs";
+
+    const toolbar = document.createElement("div");
+    toolbar.className = "resident-work-run-toolbar";
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "resident-work-recovery-toggle";
     const open = residentWorkRunsOpen.has(resident.id);
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-controls", panelId);
-    toggle.textContent = `Long-running work · ${visible.length}${blocked ? ` · ${blocked} need review` : ""}`;
-    if (blocked) toggle.classList.add("resident-work-recovery-attention");
+    toggle.textContent = "Long-running work · " + visibleRuns.length +
+        (blockedCount ? " · " + blockedCount + " need review" : "");
+    if (blockedCount) toggle.classList.add("resident-work-recovery-attention");
     toggle.addEventListener("click", event => {
         event.stopPropagation();
         const next = !residentWorkRunsOpen.has(resident.id);
@@ -1220,35 +1327,75 @@ function appendResidentWorkRunControls(residentItem, resident) {
         toggle.setAttribute("aria-expanded", String(next));
         panel.hidden = !next;
     });
-    wrapper.appendChild(toggle);
+    toolbar.appendChild(toggle);
+
+    const archivedToggle = document.createElement("button");
+    archivedToggle.type = "button";
+    archivedToggle.className = "resident-work-recovery-toggle";
+    archivedToggle.textContent = includeArchived ? "Hide archived" : "Show archived";
+    archivedToggle.setAttribute("aria-pressed", String(includeArchived));
+    archivedToggle.title = includeArchived
+        ? "Return to active work and the two most recent settled runs."
+        : "Include previously cleared runs. Clearing archives history; it does not delete it.";
+    archivedToggle.addEventListener("click", async event => {
+        event.stopPropagation();
+        if (includeArchived) residentWorkRunsIncludeArchived.delete(resident.id);
+        else residentWorkRunsIncludeArchived.add(resident.id);
+        archivedToggle.disabled = true;
+        try {
+            await refreshResidentWorkRuns(resident.id);
+        } catch (error) {
+            window.alert(`Could not refresh work-run history: ${error.message}`);
+        } finally {
+            renderResidentList();
+        }
+    });
+    toolbar.appendChild(archivedToggle);
+    wrapper.appendChild(toolbar);
+
     const panel = document.createElement("section");
     panel.id = panelId;
     panel.className = "resident-work-runs-panel";
     panel.hidden = !open;
     panel.setAttribute("aria-label", "Long-running work runs");
     panel.addEventListener("click", event => event.stopPropagation());
-    for (const run of visible) {
+
+    if (!visibleRuns.length) {
+        const empty = document.createElement("div");
+        empty.className = "resident-work-run-meta";
+        empty.textContent = includeArchived
+            ? "No active or archived work runs were found."
+            : "No active work runs or recent settled runs. Use Show archived to inspect cleared history.";
+        panel.appendChild(empty);
+    }
+
+    for (const run of visibleRuns) {
+        const archived = Boolean(run.archived_at);
         const card = document.createElement("article");
-        card.className = `resident-work-run ${run.status}`;
+        card.className = `resident-work-run ${run.status}${archived ? " archived" : ""}`;
         const heading = document.createElement("strong");
         heading.textContent = run.title || "Long-running work";
         card.appendChild(heading);
+
         const status = document.createElement("div");
         status.className = "resident-work-run-status";
-        status.textContent = run.status === "blocked_uncertain"
-            ? "Blocked · outcome needs reconciliation"
-            : run.status.replaceAll("_", " ");
+        status.textContent = archived
+            ? ${run.status.replaceAll("_", " ")} + " · Archived (history retained)"
+            : run.status === "blocked_uncertain"
+                ? "Blocked · outcome needs reconciliation"
+                : run.status.replaceAll("_", " ");
         card.appendChild(status);
+
         const deadline = Number.isFinite(Date.parse(run.deadline_at))
             ? new Date(run.deadline_at).toLocaleString() : "Unknown";
         const metadata = document.createElement("div");
         metadata.className = "resident-work-run-meta";
-        metadata.textContent = `Slices completed: ${Number(run.completed_slices) || 0} · Deadline: ${deadline}`;
+        metadata.textContent = "Slices completed: " + (Number(run.completed_slices) || 0) + " · Deadline: " + deadline;
         card.appendChild(metadata);
         if (run.next_action) {
             const next = document.createElement("div");
             next.className = "resident-work-run-meta";
-            next.textContent = `Next: ${run.next_action}`;
+            next.textContent = "Next: " + run.next_action;
             card.appendChild(next);
         }
         if (run.error) {
@@ -1257,81 +1404,133 @@ function appendResidentWorkRunControls(residentItem, resident) {
             error.textContent = run.error;
             card.appendChild(error);
         }
+        if (archived) {
+            const archivedAt = document.createElement("div");
+            archivedAt.className = "resident-work-run-meta";
+            archivedAt.textContent = "Archived " + new Date(run.archived_at).toLocaleString() + " · History retained";
+            card.appendChild(archivedAt);
+        }
+
         const actions = document.createElement("div");
         actions.className = "resident-work-run-actions";
         const busy = workRunControlInFlight.has(resident.id);
-        const addButton = (action, label, title) => {
+        const inspection = residentWorkRunInspectionStates.get(residentWorkRunInspectionKey(resident.id, run.id));
+        const inspect = document.createElement("button");
+        inspect.type = "button";
+        inspect.textContent = inspection?.data ? "Hide details" : inspection?.loading ? "Inspecting…" : inspection?.error ? "Retry inspection" : "Inspect";
+        inspect.title = "Inspect the durable run record, latest checkpoint, linked work items, interjections, and recovery reviews.";
+        inspect.disabled = busy || inspection?.loading === true;
+        inspect.addEventListener("click", event => {
+            event.stopPropagation();
+            if (inspection?.data) {
+                residentWorkRunInspectionStates.delete(residentWorkRunInspectionKey(resident.id, run.id));
+                renderResidentList();
+            } else {
+                void inspectResidentWorkRun(resident.id, run);
+            }
+        });
+        actions.appendChild(inspect);
+
+        const addAction = (action, label, title) => {
             const button = document.createElement("button");
             button.type = "button";
             button.textContent = label;
             button.title = title;
-            button.disabled = busy;
+            button.disabled = busy || archived;
             button.addEventListener("click", event => {
                 event.stopPropagation();
                 void controlResidentWorkRun(resident.id, run, action);
             });
             actions.appendChild(button);
         };
-        if (["queued", "running", "paused"].includes(run.status)) {
-            const interject = document.createElement("button");
-            interject.type = "button";
-            interject.textContent = "Interject";
-            interject.title = run.status === "paused"
-                ? "Queue guidance for the next slice after this run is resumed."
-                : "Deliver guidance at the next bounded-slice boundary.";
-            interject.disabled = busy;
-            interject.addEventListener("click", event => {
-                event.stopPropagation();
-                void interjectResidentWorkRun(resident.id, run);
-            });
-            actions.appendChild(interject);
-        }
-        if (["queued", "running"].includes(run.status)) {
-            addButton("pause", "Pause", "Finish the current bounded slice, then pause this work run.");
-            addButton("cancel", "Cancel", "Cancel this work run and request cancellation of its active slice.");
-        } else if (run.status === "paused") {
-            addButton("resume", "Resume", "Resume the original work run from its latest durable checkpoint.");
-            addButton("cancel", "Cancel", "Cancel this paused work run.");
-        } else if (run.status === "blocked_uncertain") {
-            const note = document.createElement("div");
-            note.className = "resident-work-run-meta";
-            note.textContent = run.recovery_requires_owner_attestation === true
-                ? "House cannot safely reconcile this work run from its durable lease/turn records. No automatic retry is allowed; owner review must verify provider state."
-                : "Automatic resume is disabled because a prior operation may have an unresolved provider or tool outcome. Review interrupted work before continuing.";
-            actions.appendChild(note);
-            if (run.recovery_requires_owner_attestation === true) {
-                const ownerPaused = residentLifecycleStates.get(resident.id)?.owner_paused === true;
-                const addRecoveryDecision = (decision, label, title) => {
-                    const button = document.createElement("button");
-                    button.type = "button";
-                    button.textContent = label;
-                    button.title = ownerPaused ? title : "Pause the resident before reviewing this structural recovery hold.";
-                    button.disabled = busy || !ownerPaused;
-                    button.addEventListener("click", event => {
-                        event.stopPropagation();
-                        void reconcileResidentWorkRunRecovery(resident.id, run, decision);
-                    });
-                    actions.appendChild(button);
-                };
-                addRecoveryDecision("confirmed_provider_idle", "I verified the provider is idle",
-                    "Record an explicit owner attestation after independently verifying that the provider is no longer processing this work run.");
-                addRecoveryDecision("unable_to_determine", "Cannot determine yet",
-                    "Record that provider state cannot currently be determined; the work run remains blocked.");
-                addRecoveryDecision("deferred", "Defer review",
-                    "Record that you are deferring structural recovery review; the work run remains blocked.");
+
+        if (!archived) {
+            if (["queued", "running", "paused"].includes(run.status)) {
+                const interject = document.createElement("button");
+                interject.type = "button";
+                interject.textContent = "Interject";
+                interject.title = run.status === "paused"
+                    ? "Queue guidance for the next slice after this run is resumed."
+                    : "Deliver guidance at the next bounded-slice boundary.";
+                interject.disabled = busy;
+                interject.addEventListener("click", event => {
+                    event.stopPropagation();
+                    void interjectResidentWorkRun(resident.id, run);
+                });
+                actions.appendChild(interject);
+            }
+            if (["queued", "running"].includes(run.status)) {
+                addAction("pause", "Pause", "Finish the current bounded slice, then pause this work run.");
+                addAction("cancel", "Cancel", "Cancel this work run and request cancellation of its active slice.");
+            } else if (run.status === "paused") {
+                addAction("resume", "Resume", "Resume the original work run from its latest durable checkpoint.");
+                addAction("cancel", "Cancel", "Cancel this paused work run.");
+            } else if (run.status === "blocked_uncertain") {
+                const note = document.createElement("div");
+                note.className = "resident-work-run-meta";
+                note.textContent = run.recovery_requires_owner_attestation === true
+                    ? "House cannot safely reconcile this work run from its durable lease/turn records. No automatic retry is allowed; owner review must verify provider state."
+                    : "Automatic resume is disabled because a prior operation may have an unresolved provider or tool outcome. Review interrupted work before continuing.";
+                actions.appendChild(note);
+                if (run.recovery_requires_owner_attestation === true) {
+                    const residentState = residentLifecycleStates.get(resident.id) || {};
+                    const residentPaused = residentState.owner_paused === true || residentState.system_paused === true;
+                    const addRecoveryDecision = (decision, label, title) => {
+                        const button = document.createElement("button");
+                        button.type = "button";
+                        button.textContent = label;
+                        button.title = residentPaused ? title : "Pause the resident or wait for a House safety hold before reviewing this structural recovery hold.";
+                        button.disabled = busy || !residentPaused;
+                        button.addEventListener("click", event => {
+                            event.stopPropagation();
+                            void reconcileResidentWorkRunRecovery(resident.id, run, decision);
+                        });
+                        actions.appendChild(button);
+                    };
+                    addRecoveryDecision("confirmed_provider_idle", "I verified the provider is idle",
+                        "Record an explicit owner attestation after independently verifying that the provider is no longer processing this work run.");
+                    addRecoveryDecision("unable_to_determine", "Cannot determine yet",
+                        "Record that provider state cannot currently be determined; the work run remains blocked.");
+                    addRecoveryDecision("deferred", "Defer review",
+                        "Record that you are deferring structural recovery review; the work run remains blocked.");
+                }
+            } else if (["completed", "failed", "cancelled", "expired"].includes(run.status)) {
+                addAction("clear", "Clear", "Archive this settled run. Its history remains available under Show archived.");
             }
         }
         if (actions.childElementCount) card.appendChild(actions);
+        appendWorkRunInspection(card, resident.id, run);
         panel.appendChild(card);
     }
     wrapper.appendChild(panel);
     residentItem.appendChild(wrapper);
 }
 
+async function inspectResidentWorkRun(residentId, run) {
+    const key = residentWorkRunInspectionKey(residentId, run.id);
+    residentWorkRunInspectionStates.set(key, { loading: true });
+    renderResidentList();
+    try {
+        const response = await apiFetch(
+            `${API_BASE_URL}/residents/${encodeURIComponent(residentId)}/work-runs/${encodeURIComponent(run.id)}`,
+            { cache: "no-store" },
+        );
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.error || "Work-run inspection failed");
+        residentWorkRunInspectionStates.set(key, { data: result.data });
+    } catch (error) {
+        residentWorkRunInspectionStates.set(key, { error: error.message || String(error) });
+    } finally {
+        renderResidentList();
+    }
+}
+
 async function controlResidentWorkRun(residentId, run, action) {
     if (workRunControlInFlight.has(residentId)) return;
     if (action === "cancel" &&
         !window.confirm("Cancel this long-running work run? Any unresolved provider or tool outcome will remain blocked for review.")) return;
+    if (action === "clear" &&
+        !window.confirm("Clear this settled work run from the normal list? House archives it and retains its history; it is not deleted.")) return;
     workRunControlInFlight.add(residentId);
     renderResidentList();
     try {
@@ -1344,10 +1543,13 @@ async function controlResidentWorkRun(residentId, run, action) {
             },
         );
         const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.error || `Could not ${action} work run`);
-        await Promise.all([refreshResidentWorkRuns(residentId), refreshResidentLifecycles()]);
+        if (!response.ok || !result.success) throw new Error(result.error || "Could not " + action + " work run");
+        await Promise.all([
+            refreshResidentWorkRuns(residentId),
+            refreshResidentLifecycles(),
+        ]);
     } catch (error) {
-        window.alert(`Could not ${action} long-running work: ${error.message}`);
+        window.alert("Could not " + action + " long-running work: " + error.message);
     } finally {
         workRunControlInFlight.delete(residentId);
         renderResidentList();
@@ -1413,7 +1615,7 @@ async function reconcileResidentWorkRunRecovery(residentId, run, decision) {
             refreshResidentWorkRecovery(residentId),
         ]);
         window.alert(decision === "confirmed_provider_idle"
-            ? "Owner review recorded. The work run is paused, and the resident remains owner-paused. Resume the run deliberately after clearing the resident pause."
+            ? "Owner review recorded. The work run is paused. Check the resident's current owner-pause and House safety-hold state before resuming."
             : "Owner review recorded. The structural safety hold remains in place.");
     } catch (error) {
         window.alert(`Could not review structural work-run recovery: ${error.message}`);

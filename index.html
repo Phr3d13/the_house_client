@@ -1090,6 +1090,12 @@ select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--house-
   border-color: var(--house-border, #444); border-radius: var(--house-radius-sm); background: var(--house-surface, #1a1a1a);
 }
 .resident-work-recovery-record, .resident-work-run { border-bottom-color: var(--house-border, #383838); }
+        .resident-work-run-toolbar { display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin-top:5px; }
+        .resident-work-run-inspection { border-top:1px solid var(--house-border, #383838); margin-top:8px; padding-top:8px; }
+        .resident-work-run-inspection summary { cursor:pointer; font-weight:600; margin-bottom:8px; }
+        .resident-work-run-detail-list { display:grid; gap:3px; margin:6px 0 10px; }
+        .resident-work-run-inspection-json { max-height:220px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:8px; border-radius:6px; background:var(--house-panel, #171717); color:var(--house-text, #ddd); font-size:.72rem; }
+        .resident-work-run.archived { opacity:.82; }
 .resident-work-recovery-state, .resident-work-run-status, .resident-work-recovery-meta, .resident-work-run-meta { color: var(--house-muted, #999); }
 .chat-latest-button, .back-to-bottom {
   border-color: var(--house-border, #526174); border-radius: 999px; background: var(--house-surface, #252d36);

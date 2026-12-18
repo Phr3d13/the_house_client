@@ -6,7 +6,7 @@ const client = await readFile(new URL('../src/ui/client.js', import.meta.url), '
 
 test('standalone owner client can inspect complete durable work-run records', () => {
   assert.match(client, /async function inspectResidentWorkRun/);
-  assert.match(client, /work-runs\/${encodeURIComponent\(run\.id\)}/);
+  assert.ok(client.includes('work-runs/${encodeURIComponent(run.id)}'));
   assert.match(client, /data\.checkpoint/);
   assert.match(client, /data\.work_items/);
   assert.match(client, /data\.interjections/);

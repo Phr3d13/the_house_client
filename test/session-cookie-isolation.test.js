@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   namespaceHouseSessionCookiesForClient,
+  prepareHouseProxyHeaders,
   rewriteClientSessionCookiesForHouse,
 } from '../src/server/session-cookies.js';
 
@@ -54,4 +55,26 @@ test('client login cannot clear or revoke the admin WebUI cookie', () => {
   assert.equal(loginResponse[0], 'house_client_owner_session=client-owner-token; HttpOnly; Path=/; Max-Age=28800');
   assert.equal(loginResponse[1], 'house_client_user_session=; HttpOnly; Path=/; Max-Age=0');
   assert.equal(adminCookie, 'house_owner_session=admin-token');
+});
+
+
+test('client proxy validates browser origin locally and omits it on the internal House hop', () => {
+  const headers = prepareHouseProxyHeaders({
+    origin: 'https://house-client.example:9008',
+    host: 'house-client.example:9008',
+    cookie: 'house_client_owner_session=client-owner; house_owner_session=admin-owner',
+    connection: 'keep-alive',
+    'content-length': '17',
+    accept: 'application/json',
+  }, '127.0.0.1:8000');
+
+  // House accepts requests without Origin from non-browser API clients. This
+  // avoids sending an HTTP Origin to a secure-cookie House server behind TLS
+  // termination, which would otherwise reject login/logout with HTTP 403.
+  assert.equal(headers.origin, undefined);
+  assert.equal(headers.host, '127.0.0.1:8000');
+  assert.equal(headers.cookie, 'house_owner_session=client-owner');
+  assert.equal(headers.connection, undefined);
+  assert.equal(headers['content-length'], '17');
+  assert.equal(headers.accept, 'application/json');
 });

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   namespaceHouseSessionCookiesForClient,
+  prepareHouseProxyHeaders,
   rewriteClientSessionCookiesForHouse,
 } from './src/server/session-cookies.js';
 import { loadClientConfiguration } from './src/config/client-environment.js';
@@ -167,21 +168,10 @@ function proxyApiRequest(req, res) {
     return;
   }
 
-  const headers = { ...req.headers };
-  // The standalone client has its own browser cookie namespace. Translate only
-  // those credentials to House's canonical names and never forward the admin
-  // WebUI's host-shared session cookies through this proxy.
-  const houseCookies = rewriteClientSessionCookiesForHouse(req.headers.cookie || '');
-  if (houseCookies) headers.cookie = houseCookies;
-  else delete headers.cookie;
-  for (const name of ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']) {
-    delete headers[name];
-  }
-  headers.host = API_TARGET.host;
-  // Validate the browser's local origin above, then present the matching
-  // upstream origin required by the House server's same-origin auth checks.
-  if (req.headers.origin) headers.origin = API_TARGET.origin;
-  else delete headers.origin;
+  // The browser origin has already been checked against the standalone
+  // listener. Prepare a server-to-server request without inventing an upstream
+  // browser Origin whose scheme may not match House's secure-cookie policy.
+  const headers = prepareHouseProxyHeaders(req.headers, API_TARGET.host);
 
   const closeUpstream = () => {
     if (upstream && !upstream.destroyed) upstream.destroy();
@@ -247,7 +237,6 @@ async function getHouseSessionRole(req) {
       headers: {
         host: API_TARGET.host,
         cookie: houseCookie,
-        origin: API_TARGET.origin,
         accept: 'application/json',
       },
     }, response => {

@@ -10,6 +10,7 @@ const html = await readFile(path.join(root, 'index.html'), 'utf8');
 const client = await readFile(path.join(root, 'src/ui/client.js'), 'utf8');
 const server = await readFile(path.join(root, 'server.js'), 'utf8');
 const sessionCookies = await readFile(path.join(root, 'src/server/session-cookies.js'), 'utf8');
+const clientOrigin = await readFile(path.join(root, 'src/server/client-origin.js'), 'utf8');
 const residentConnection = await readFile(path.join(root, 'src/ui/resident-connection.js'), 'utf8');
 
 test('client serves the first-party House chat module without admin-only model configuration code', () => {
@@ -456,8 +457,14 @@ test('standalone client supports native HTTPS on LAN with exact allowed browser 
   assert.match(server, /CLIENT_TLS_KEY_FILE/);
   assert.match(server, /CLIENT_TLS_CERT_FILE/);
   assert.match(server, /https\.createServer\(tlsOptions, requestHandler\)/);
-  assert.match(server, /CLIENT_ALLOWED_ORIGINS\.has\(parsed\.origin\)/);
-  assert.match(server, /parsed\.port !== String\(PORT\)/);
+  assert.match(server, /CLIENT_ALLOWED_ORIGINS/);
+  assert.match(clientOrigin, /allowedOrigins\.has\(parsed\.origin\)/);
+  assert.match(clientOrigin, /originPort !== port/);
+  assert.ok(
+    clientOrigin.indexOf('if (allowedOrigins.has(parsed.origin))') <
+      clientOrigin.indexOf('const originPort'),
+    'explicit public origins must be checked before the internal listener port',
+  );
   assert.match(server, /if \(!isLoopbackBindHost\(HOST\) && !CLIENT_TLS_ENABLED && !allowInsecureRemote\)/);
 });
 

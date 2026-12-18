@@ -61,3 +61,24 @@ export function namespaceHouseSessionCookiesForClient(setCookieHeaders, secure =
     return rewritten;
   });
 }
+
+
+/**
+ * Prepare an internal House API request after the standalone listener has
+ * validated the browser's Origin. Do not forward/fabricate Origin upstream:
+ * House may require HTTPS origins for secure cookies even when this trusted
+ * server-to-server hop uses HTTP (for example, behind TLS termination).
+ */
+export function prepareHouseProxyHeaders(requestHeaders, apiTargetHost) {
+  const headers = { ...requestHeaders };
+  const houseCookies = rewriteClientSessionCookiesForHouse(requestHeaders.cookie || '');
+  if (houseCookies) headers.cookie = houseCookies;
+  else delete headers.cookie;
+
+  for (const name of ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']) {
+    delete headers[name];
+  }
+  headers.host = apiTargetHost;
+  delete headers.origin;
+  return headers;
+}

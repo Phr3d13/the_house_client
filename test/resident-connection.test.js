@@ -41,3 +41,27 @@ test("empty resident state tells human users about grants and owners about an em
   assert.match(getResidentEmptyState("owner"), /returned no residents/i);
   assert.equal(getResidentEmptyState("owner", "House API unavailable"), "House API unavailable");
 });
+
+import { readFile } from "node:fs/promises";
+
+test("standalone login recognizes both owner and human-user keys", async () => {
+  const client = await readFile(new URL("../src/ui/client.js", import.meta.url), "utf8");
+  assert.match(client, /apiKey\.startsWith\("house_user_"\) \? "\/api\/auth\/user\/login" : "\/api\/auth\/login"/);
+  assert.match(client, /setAccessRole\(result\.data\?\.role \|\| "owner"\)/);
+});
+
+test("a valid session exposes an account switch that clears both role-specific sessions", async () => {
+  const client = await readFile(new URL("../src/ui/client.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /id="houseSignOutButton"/);
+  assert.match(client, /if \(houseSignOutButton\) houseSignOutButton\.hidden = false/);
+  assert.match(client, /for \(const endpoint of \["\/api\/auth\/logout", "\/api\/auth\/user\/logout"\]\)/);
+  assert.match(client, /window\.location\.reload\(\)/);
+});
+
+test("connection status distinguishes a valid user session from an owner session", async () => {
+  const client = await readFile(new URL("../src/ui/client.js", import.meta.url), "utf8");
+  assert.match(client, /currentAccessRole === "user" \? "Human user"/);
+  assert.match(client, /currentAccessRole === "owner" \? "Owner"/);
+  assert.match(client, /no residents are shared with this account/);
+});

@@ -58,6 +58,12 @@
             overflow-y: auto;
             padding: 8px;
         }
+        .house-connection-status { margin: 7px 0 9px; color: var(--house-muted, #999); font-size: .75rem; line-height: 1.4; overflow-wrap: anywhere; }
+        .house-connection-status[data-state="connected"] { color: #9bd6a5; }
+        .house-connection-status[data-state="connecting"] { color: #e7c17a; }
+        .house-connection-status[data-state="error"] { color: #ff9999; }
+        .resident-empty-state { padding: 16px 10px; color: var(--house-muted, #999); line-height: 1.6; overflow-wrap: anywhere; }
+        .resident-retry-button { margin: 0 10px 12px; min-height: 36px; }
 
 
         .host-resource-status {
@@ -1301,6 +1307,8 @@ select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--house-
             <div class="sidebar-header">
                 <h1>The House</h1>
                 <p class="client-purpose">Chat &amp; Work</p>
+                <p class="house-connection-status" id="houseConnectionStatus" data-state="connecting" role="status" aria-live="polite">Checking House connection…</p>
+                <button class="btn btn-secondary" id="houseSignOutButton" type="button" hidden>Switch account</button>
                 <button class="btn btn-secondary" id="clientSettingsBtn" type="button" hidden>Client Settings</button>
             </div>
             <div class="resident-list" id="residentList">
@@ -1428,11 +1436,11 @@ select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--house-
                 <h2 class="modal-title" id="ownerLoginTitle">Unlock The House</h2>
             </div>
             <p style="color:#aaa;font-size:.9rem;line-height:1.5;margin-bottom:16px">
-                Enter the House owner API key. It will be exchanged for a secure browser session and will not be stored by this page.
+                Enter a House owner API key or human-user key. It will be exchanged for a secure browser session and will not be stored by this page.
             </p>
             <form id="ownerLoginForm" method="post" action="/api/auth/login" autocomplete="on">
                 <div class="form-group">
-                    <label class="form-label" for="ownerApiKey">House owner key</label>
+                    <label class="form-label" for="ownerApiKey">House API key</label>
                     <input class="form-input" type="password" id="ownerApiKey" name="password"
                         autocomplete="current-password" required />
                 </div>

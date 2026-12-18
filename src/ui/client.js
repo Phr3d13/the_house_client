@@ -7,6 +7,7 @@ import {
     resolveConversationSelection,
 } from "./active-workspace.js";
 import { getStandaloneCapabilityOutcomes, getStandaloneProviderOutcomes } from "./work-recovery-counts.js";
+import { parseResidentListPage, describeResidentConnectionError, getResidentEmptyState } from "./resident-connection.js";
 
 /**
  * The House Client
@@ -102,9 +103,16 @@ function setWorkspaceMode(mode) {
 chatWorkspaceTab?.addEventListener("click", () => setWorkspaceMode("chat"));
 socialWorkspaceTab?.addEventListener("click", () => setWorkspaceMode("social"));
 
+function setHouseConnectionStatus(state, message) {
+    if (!houseConnectionStatus) return;
+    houseConnectionStatus.dataset.state = state;
+    houseConnectionStatus.textContent = message;
+}
+
 function setAccessRole(role) {
     currentAccessRole = role === "user" ? "user" : "owner";
     document.body.dataset.accessRole = currentAccessRole;
+    if (houseSignOutButton) houseSignOutButton.hidden = false;
     if (socialWorkspaceTab) socialWorkspaceTab.hidden = currentAccessRole !== "user";
     socialWorkspace?.setRole(currentAccessRole === "user" ? "user" : null);
     const ownerOnlyIds = [
@@ -124,6 +132,8 @@ const ownerLoginForm = document.getElementById("ownerLoginForm");
 const ownerApiKeyInput = document.getElementById("ownerApiKey");
 const ownerLoginError = document.getElementById("ownerLoginError");
 const ownerLoginSubmit = document.getElementById("ownerLoginSubmit");
+const houseConnectionStatus = document.getElementById("houseConnectionStatus");
+const houseSignOutButton = document.getElementById("houseSignOutButton");
 const clientSettingsBtn = document.getElementById("clientSettingsBtn");
 const clientSettingsModal = document.getElementById("clientSettingsModal");
 const clientSettingsStatus = document.getElementById("clientSettingsStatus");
@@ -204,6 +214,26 @@ async function apiFetch(input, init = {}) {
     }
     return fetch(input, options);
 }
+
+async function switchHouseAccount() {
+    if (!houseSignOutButton) return;
+    houseSignOutButton.disabled = true;
+    setHouseConnectionStatus("connecting", "Signing out of House…");
+    try {
+        // Clear both role-bound sessions so the next sign-in can choose either
+        // the owner key or a human-user key without stale cookie ambiguity.
+        for (const endpoint of ["/api/auth/logout", "/api/auth/user/logout"]) {
+            const response = await fetch(endpoint, { method: "POST", credentials: "same-origin" });
+            if (!response.ok) throw new Error(`House sign-out failed (HTTP ${response.status})`);
+        }
+        window.location.reload();
+    } catch (error) {
+        setHouseConnectionStatus("error", `Could not switch House account: ${error.message}`);
+        houseSignOutButton.disabled = false;
+    }
+}
+
+houseSignOutButton?.addEventListener("click", () => void switchHouseAccount());
 
 socialWorkspace = new HouseSocialWorkspace({
     root: document.getElementById("socialWorkspaceRoot"),
@@ -974,21 +1004,55 @@ const stopBtn = document.getElementById("stopBtn");
 const interjectBtn = document.getElementById("interjectBtn");
 
 let residentsRefreshInFlight = false;
+let residentFetchError = null;
 
 async function fetchResidents({ quiet = false } = {}) {
     if (residentsRefreshInFlight) return;
     residentsRefreshInFlight = true;
+    setHouseConnectionStatus("connecting", "Checking House connection…");
     try {
-        const response = await apiFetch(`${API_BASE_URL}/residents`, { cache: "no-store" });
-        if (!response.ok) throw new Error(`Failed to fetch residents: ${response.status}`);
-        const result = await response.json();
-        // API returns {success: true, data: {data: [...], pagination: {...}}}
-        residents = result.data?.data || result.data || [];
+        const loadedResidents = [];
+        const pageSize = 100;
+        let totalPages = 1;
+
+        for (let page = 1; page <= totalPages; page += 1) {
+            const response = await apiFetch(
+                `${API_BASE_URL}/residents?page=${page}&perPage=${pageSize}`,
+                { cache: "no-store" },
+            );
+            const result = await response.json().catch(() => null);
+            if (!response.ok) {
+                throw new Error(describeResidentConnectionError(
+                    response.status,
+                    result?.error || result?.detail,
+                ));
+            }
+
+            const parsedPage = parseResidentListPage(result);
+            loadedResidents.push(...parsedPage.residents);
+            if (parsedPage.totalPages !== null) {
+                totalPages = parsedPage.totalPages;
+            } else if (parsedPage.residents.length === pageSize) {
+                totalPages = page + 1;
+            } else {
+                break;
+            }
+            if (parsedPage.residents.length === 0) break;
+        }
+
+        residents = loadedResidents;
+        residentFetchError = null;
+        const roleLabel = currentAccessRole === "user" ? "Human user"
+            : currentAccessRole === "owner" ? "Owner" : "House";
+        setHouseConnectionStatus("connected", `Connected to House · ${roleLabel}`);
         renderResidentList();
         if (currentAccessRole !== "user") void refreshResidentLifecycles();
     } catch (error) {
+        residentFetchError = error.message || "The House connection could not be completed.";
+        setHouseConnectionStatus("error", `House connection issue · ${residentFetchError}`);
         console.error("Error fetching residents:", error);
-        if (!quiet) showSystemMessage(`Error loading residents: ${error.message}`);
+        if (residents.length === 0) renderResidentList();
+        if (!quiet) showSystemMessage(`House connection issue: ${residentFetchError}`);
     } finally {
         residentsRefreshInFlight = false;
     }
@@ -1018,7 +1082,17 @@ function renderResidentList() {
     residentList.innerHTML = "";
 
     if (residents.length === 0) {
-        residentList.innerHTML = '<div style="padding: 16px; color: #888; line-height:1.5">No residents are available yet. Create and configure residents in the House admin panel.</div>';
+        const emptyState = document.createElement("div");
+        emptyState.className = "resident-empty-state";
+        emptyState.textContent = getResidentEmptyState(currentAccessRole, residentFetchError);
+        residentList.appendChild(emptyState);
+
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "btn btn-secondary resident-retry-button";
+        retry.textContent = "Retry House connection";
+        retry.addEventListener("click", () => void fetchResidents());
+        residentList.appendChild(retry);
         return;
     }
 

@@ -1332,7 +1332,7 @@ function appendWorkRunInspection(card, residentId, run) {
         if (value === undefined || value === null || value === "") return;
         const item = document.createElement("div");
         item.className = "resident-work-run-meta";
-        item.textContent = ${label}: ${typeof value === "string" ? value : JSON.stringify(value)}`;
+        item.textContent = `${label}: ${typeof value === "string" ? value : JSON.stringify(value)}`;
         facts.appendChild(item);
     };
     addFact("Run ID", inspectedRun.id);
@@ -1454,7 +1454,7 @@ function appendResidentWorkRunControls(residentItem, resident) {
         const status = document.createElement("div");
         status.className = "resident-work-run-status";
         status.textContent = archived
-            ? ${run.status.replaceAll("_", " ")} + " · Archived (history retained)"
+            ? `${run.status.replaceAll("_", " ")} · Archived (history retained)`
             : run.status === "blocked_uncertain"
                 ? "Blocked · outcome needs reconciliation"
                 : run.status.replaceAll("_", " ");

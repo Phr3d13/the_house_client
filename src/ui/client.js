@@ -1417,12 +1417,12 @@ function appendResidentWorkRunControls(residentItem, resident) {
         const inspection = residentWorkRunInspectionStates.get(residentWorkRunInspectionKey(resident.id, run.id));
         const inspect = document.createElement("button");
         inspect.type = "button";
-        inspect.textContent = inspection?.data ? "Hide details" : inspection?.loading ? "Inspecting…" : "Inspect";
+        inspect.textContent = inspection?.data ? "Hide details" : inspection?.loading ? "Inspecting…" : inspection?.error ? "Retry inspection" : "Inspect";
         inspect.title = "Inspect the durable run record, latest checkpoint, linked work items, interjections, and recovery reviews.";
         inspect.disabled = busy || inspection?.loading === true;
         inspect.addEventListener("click", event => {
             event.stopPropagation();
-            if (inspection?.data || inspection?.error) {
+            if (inspection?.data) {
                 residentWorkRunInspectionStates.delete(residentWorkRunInspectionKey(resident.id, run.id));
                 renderResidentList();
             } else {

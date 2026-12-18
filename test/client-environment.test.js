@@ -69,9 +69,13 @@ test('validates listener, upstream URL, TLS paths, and allowed origins before pe
     CLIENT_TLS_CERT_FILE: '/cert.pem',
     CLIENT_ALLOWED_ORIGINS: 'http://archlinux:9008',
   }), /using HTTPS/);
+  const reverseProxyOrigins = configuration.update({
+    CLIENT_ALLOWED_ORIGINS: 'https://house.example,https://archlinux:1234',
+  });
+  assert.equal(reverseProxyOrigins.CLIENT_ALLOWED_ORIGINS, 'https://house.example,https://archlinux:1234');
   assert.throws(() => configuration.update({
-    CLIENT_ALLOWED_ORIGINS: 'https://archlinux:1234',
-  }), /port 9008/);
+    CLIENT_ALLOWED_ORIGINS: 'https://house.example/some/path',
+  }), /exact HTTP\(S\) browser origin/);
 });
 
 test('migrates existing environment-provided TLS paths into the first client settings file', async t => {

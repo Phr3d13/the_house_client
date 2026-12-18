@@ -110,11 +110,10 @@ function validateClientNetworkSettings(settings, env = process.env) {
     let origin;
     try { origin = new URL(value); }
     catch { throw new TypeError('Invalid allowed browser origin: ' + value); }
-    const originPort = Number(origin.port || (origin.protocol === 'https:' ? 443 : 80));
-    if (origin.origin !== value || originPort !== settings.CLIENT_PORT ||
+    if (origin.origin !== value ||
         !['http:', 'https:'].includes(origin.protocol) ||
         (settings.CLIENT_TLS_ENABLED && origin.protocol !== 'https:')) {
-      throw new TypeError('Allowed origin must be an exact origin on port ' + settings.CLIENT_PORT +
+      throw new TypeError('Allowed origin must be an exact HTTP(S) browser origin' +
         (settings.CLIENT_TLS_ENABLED ? ' using HTTPS' : ''));
     }
   }

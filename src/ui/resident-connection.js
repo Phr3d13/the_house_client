@@ -24,6 +24,9 @@ export function describeResidentConnectionError(status, detail = "") {
   if (status === 401) {
     return "House authentication is missing or expired. Sign in again to load residents.";
   }
+  if (status === 403 && /origin/i.test(detail)) {
+    return "The standalone client rejected this browser origin before the request reached House Core. Add this page's exact public URL to Client Settings → Additional allowed browser origins.";
+  }
   if (status === 403) {
     return "The signed-in House account is not allowed to view the resident list.";
   }

@@ -33,6 +33,7 @@ test("resident list parser rejects unsuccessful or malformed envelopes instead o
 test("connection failures distinguish auth, permission, and unreachable House", () => {
   assert.match(describeResidentConnectionError(401), /authentication is missing or expired/i);
   assert.match(describeResidentConnectionError(403), /not allowed/i);
+  assert.match(describeResidentConnectionError(403, "Client origin is not allowed"), /before the request reached House Core/i);
   assert.match(describeResidentConnectionError(502), /cannot reach House Core/i);
 });
 

@@ -9,8 +9,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   namespaceHouseSessionCookiesForClient,
+  prepareHouseProxyHeaders,
   rewriteClientSessionCookiesForHouse,
 } from './src/server/session-cookies.js';
+import { isAllowedClientOrigin } from './src/server/client-origin.js';
 import { loadClientConfiguration } from './src/config/client-environment.js';
 
 const clientConfiguration = loadClientConfiguration();
@@ -36,11 +38,11 @@ const CLIENT_ALLOWED_ORIGINS = new Set(
     .filter(Boolean)
     .map(value => {
       const parsed = new URL(value);
-      if (parsed.origin !== value || parsed.port !== String(PORT) ||
+      if (parsed.origin !== value ||
           !['http:', 'https:'].includes(parsed.protocol) ||
-          (CLIENT_TLS_KEY_FILE && parsed.protocol !== 'https:')) {
-        throw new Error('CLIENT_ALLOWED_ORIGINS entries must be exact origins on CLIENT_PORT' +
-          (CLIENT_TLS_KEY_FILE ? ' using https:' : '') + ', such as https://archlinux:9008');
+          (CLIENT_TLS_ENABLED && parsed.protocol !== 'https:')) {
+        throw new Error('CLIENT_ALLOWED_ORIGINS entries must be exact HTTP(S) browser origins' +
+          (CLIENT_TLS_ENABLED ? ' using https:' : '') + ', such as https://house.example');
       }
       return parsed.origin;
     }),
@@ -139,49 +141,35 @@ const mimeTypes = {
   '.svg': 'image/svg+xml',
 };
 
-function isAllowedClientOrigin(origin, requestHost = null) {
-  if (!origin) return true;
-  try {
-    const parsed = new URL(origin);
-    const originPort = Number(parsed.port || (parsed.protocol === 'https:' ? 443 : 80));
-    if (parsed.origin !== origin || originPort !== PORT) return false;
-    if (CLIENT_ALLOWED_ORIGINS.has(parsed.origin)) return true;
-    const expectedProtocol = CLIENT_TLS_ENABLED ? 'https:' : 'http:';
-    if (parsed.protocol !== expectedProtocol) return false;
-    // A browser request to this exact host/port is same-origin and is safe to
-    // bootstrap without a preconfigured allowlist. Cross-origin requests still
-    // require an explicit exact-origin entry above.
-    if (typeof requestHost === 'string' &&
-        parsed.host.toLowerCase() === requestHost.toLowerCase()) return true;
-    const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
-    return localHost;
-  } catch {
-    return false;
-  }
-}
-
 function proxyApiRequest(req, res) {
-  if (!isAllowedClientOrigin(req.headers.origin, req.headers.host)) {
-    res.writeHead(403, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: false, error: 'Client origin is not allowed' }));
+  const upstreamPath = new URL(req.url, 'http://localhost').pathname;
+  if (!isAllowedClientOrigin(req.headers.origin, {
+    port: PORT,
+    allowedOrigins: CLIENT_ALLOWED_ORIGINS,
+    tlsEnabled: CLIENT_TLS_ENABLED,
+    requestHost: req.headers.host,
+  })) {
+    // This is rejected by the standalone client before House Core is called.
+    // Log only request metadata; never log cookies, API keys, or request bodies.
+    console.warn('[House Client] rejected API request Origin', {
+      method: req.method,
+      path: upstreamPath,
+      origin: req.headers.origin || null,
+      requestHost: req.headers.host || null,
+    });
+    res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({
+      success: false,
+      error: 'Client origin is not allowed',
+      detail: 'The standalone client rejected this browser origin before forwarding the request to House Core.',
+    }));
     return;
   }
 
-  const headers = { ...req.headers };
-  // The standalone client has its own browser cookie namespace. Translate only
-  // those credentials to House's canonical names and never forward the admin
-  // WebUI's host-shared session cookies through this proxy.
-  const houseCookies = rewriteClientSessionCookiesForHouse(req.headers.cookie || '');
-  if (houseCookies) headers.cookie = houseCookies;
-  else delete headers.cookie;
-  for (const name of ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']) {
-    delete headers[name];
-  }
-  headers.host = API_TARGET.host;
-  // Validate the browser's local origin above, then present the matching
-  // upstream origin required by the House server's same-origin auth checks.
-  if (req.headers.origin) headers.origin = API_TARGET.origin;
-  else delete headers.origin;
+  // The browser origin has already been checked against the standalone
+  // listener. Prepare a server-to-server request without inventing an upstream
+  // browser Origin whose scheme may not match House's secure-cookie policy.
+  const headers = prepareHouseProxyHeaders(req.headers, API_TARGET.host);
 
   const closeUpstream = () => {
     if (upstream && !upstream.destroyed) upstream.destroy();
@@ -209,12 +197,26 @@ function proxyApiRequest(req, res) {
     upstreamResponse.pipe(res);
   });
 
+  // Bound only the two bootstrap reads. Chat submissions and event streams can
+  // legitimately remain open while a resident is working or waiting for a
+  // model, so they must not inherit a short global proxy timeout.
+  if (req.method === 'GET' && ['/api/auth/session', '/api/v1/residents'].includes(upstreamPath)) {
+    upstream.setTimeout(12_000, () => {
+      upstream.destroy(new Error('House bootstrap request timed out: ' + upstreamPath));
+    });
+  }
+
   // A browser refresh closes the downstream SSE response. Close the
   // corresponding upstream House request too, rather than leaving an orphaned
   // event-stream connection alive in the client proxy.
   res.once('close', closeUpstream);
 
   upstream.on('error', error => {
+    console.warn('[House Client] upstream API request failed', {
+      method: req.method,
+      path: upstreamPath,
+      error: error.message,
+    });
     res.off('close', closeUpstream);
     if (!res.headersSent) {
       res.writeHead(502, { 'Content-Type': 'application/json' });
@@ -247,7 +249,6 @@ async function getHouseSessionRole(req) {
       headers: {
         host: API_TARGET.host,
         cookie: houseCookie,
-        origin: API_TARGET.origin,
         accept: 'application/json',
       },
     }, response => {
@@ -328,7 +329,19 @@ async function handleClientSettingsRequest(req, res) {
     sendClientSettingsJson(res, 405, { success: false, error: 'Method not allowed' });
     return;
   }
-  if ((req.method !== 'GET' && !req.headers.origin) || !isAllowedClientOrigin(req.headers.origin, req.headers.host)) {
+  const allowedOrigin = isAllowedClientOrigin(req.headers.origin, {
+    port: PORT,
+    allowedOrigins: CLIENT_ALLOWED_ORIGINS,
+    tlsEnabled: CLIENT_TLS_ENABLED,
+    requestHost: req.headers.host,
+  });
+  if ((req.method !== 'GET' && !req.headers.origin) || !allowedOrigin) {
+    console.warn('[House Client] rejected client-settings Origin', {
+      method: req.method,
+      path: '/api/client/settings',
+      origin: req.headers.origin || null,
+      requestHost: req.headers.host || null,
+    });
     sendClientSettingsJson(res, 403, { success: false, error: 'Client origin is not allowed' });
     return;
   }

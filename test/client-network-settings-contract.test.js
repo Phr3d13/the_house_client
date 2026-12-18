@@ -6,6 +6,7 @@ const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const client = await readFile(new URL('../src/ui/client.js', import.meta.url), 'utf8');
 const config = await readFile(new URL('../src/config/client-environment.js', import.meta.url), 'utf8');
+const originPolicy = await readFile(new URL('../src/server/client-origin.js', import.meta.url), 'utf8');
 
 test('standalone client persists startup network settings outside browser storage', () => {
   assert.match(server, /loadClientConfiguration/);
@@ -24,7 +25,8 @@ test('standalone listener settings distinguishes owner, human-user, and loopback
   assert.match(server, /houseSessionRole === 'user'/);
   assert.match(server, /houseSessionRole !== 'owner'/);
   assert.match(server, /rewriteClientSessionCookiesForHouse\(req\.headers\.cookie/);
-  assert.match(server, /parsed\.host\.toLowerCase\(\) === requestHost\.toLowerCase\(\)/);
+  assert.match(server, /isAllowedClientOrigin\(req\.headers\.origin/);
+  assert.match(originPolicy, /parsed\.host\.toLowerCase\(\) === requestHost\.toLowerCase\(\)/);
   assert.match(server, /restart_required: true/);
   assert.ok(server.indexOf("pathname === '/api/client/settings'") < server.indexOf("pathname.startsWith('/api/')"),
     'the local settings endpoint must be handled before the generic House API proxy');
@@ -53,4 +55,14 @@ test('loopback can bootstrap client settings when House Core is unreachable; rem
   assert.ok(server.includes("(!loopbackRequest && houseSessionRole !== 'owner'))"));
   assert.match(client, /function isLoopbackClientPage\(\)/);
   assert.match(client, /currentAccessRole === null && isLoopbackClientPage\(\)/);
+});
+
+test('reverse-proxy origins may use the public browser port while the client listens internally', () => {
+  assert.match(server, /CLIENT_ALLOWED_ORIGINS/);
+  assert.match(originPolicy, /allowedOrigins\.has\(parsed\.origin\)/);
+  assert.ok(
+    originPolicy.indexOf('if (allowedOrigins.has(parsed.origin))') <
+      originPolicy.indexOf('const originPort'),
+    'an explicit public origin must be allowlisted before comparing the internal listener port',
+  );
 });

@@ -63,5 +63,6 @@ test("connection status distinguishes a valid user session from an owner session
   const client = await readFile(new URL("../src/ui/client.js", import.meta.url), "utf8");
   assert.match(client, /currentAccessRole === "user" \? "Human user"/);
   assert.match(client, /currentAccessRole === "owner" \? "Owner"/);
-  assert.match(client, /no residents are shared with this account/);
+  const residentConnection = await readFile(new URL("../src/ui/resident-connection.js", import.meta.url), "utf8");
+  assert.match(residentConnection, /no residents are shared with this account/);
 });

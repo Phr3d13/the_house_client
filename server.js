@@ -329,7 +329,19 @@ async function handleClientSettingsRequest(req, res) {
     sendClientSettingsJson(res, 405, { success: false, error: 'Method not allowed' });
     return;
   }
-  if ((req.method !== 'GET' && !req.headers.origin) || !isAllowedClientOrigin(req.headers.origin, req.headers.host)) {
+  const allowedOrigin = isAllowedClientOrigin(req.headers.origin, {
+    port: PORT,
+    allowedOrigins: CLIENT_ALLOWED_ORIGINS,
+    tlsEnabled: CLIENT_TLS_ENABLED,
+    requestHost: req.headers.host,
+  });
+  if ((req.method !== 'GET' && !req.headers.origin) || !allowedOrigin) {
+    console.warn('[House Client] rejected client-settings Origin', {
+      method: req.method,
+      path: '/api/client/settings',
+      origin: req.headers.origin || null,
+      requestHost: req.headers.host || null,
+    });
     sendClientSettingsJson(res, 403, { success: false, error: 'Client origin is not allowed' });
     return;
   }

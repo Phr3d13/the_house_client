@@ -8,6 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = await readFile(path.join(root, 'index.html'), 'utf8');
 const client = await readFile(path.join(root, 'src/ui/client.js'), 'utf8');
 const server = await readFile(path.join(root, 'server.js'), 'utf8');
+const sessionCookies = await readFile(path.join(root, 'src/server/session-cookies.js'), 'utf8');
 
 
 
@@ -94,8 +95,10 @@ test('user mode skips owner-only recovery, resource telemetry, and approval poll
 
 test('standalone proxy isolates client session cookies from admin session cookies', () => {
   assert.match(server, /pathname\.startsWith\('\/api\/'\)/);
-  assert.match(server, /rewriteClientSessionCookiesForHouse\(req\.headers\.cookie \|\| ''\)/);
-  assert.match(server, /if \(houseCookies\) headers\.cookie = houseCookies;[\s\S]*?else delete headers\.cookie/);
+  assert.match(server, /prepareHouseProxyHeaders\(req\.headers, API_TARGET\.host\)/);
+  assert.match(sessionCookies, /rewriteClientSessionCookiesForHouse\(requestHeaders\.cookie \|\| ''\)/);
+  assert.match(sessionCookies, /if \(houseCookies\) headers\.cookie = houseCookies;[\s\S]*?else delete headers\.cookie/);
+  assert.match(sessionCookies, /delete headers\.origin/);
   assert.match(server, /namespaceHouseSessionCookiesForClient\([\s\S]*?upstreamResponse\.headers\['set-cookie'\]/);
   assert.doesNotMatch(server, /if \(req\.headers\.cookie\) headers\.cookie = req\.headers\.cookie;/);
 });

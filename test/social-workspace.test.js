@@ -122,6 +122,6 @@ test("standalone Social rejects stale view results and retries direct messages i
   assert.ok(source.includes("this.pendingDirectMessageSubmissions = new Map();"), "pending sends keep their idempotency keys");
   assert.ok(source.includes("submission = { content: text, id: idempotencyId() };"), "a new message gets one stable idempotency key");
   assert.ok(source.includes("body: JSON.stringify({ content: text, id: submission.id })"), "retry reuses the same id for the same message");
-  assert.ok(source.includes("The server may already have persisted the message"), "ambiguous network failures preserve the retry key");
+  assert.ok(source.includes("server may already have persisted the message"), "ambiguous network failures preserve the retry key");
   assert.ok(source.includes("House Doctor appointments are identified in Social."), "the confidentiality boundary is explained in the Social UI");
 });

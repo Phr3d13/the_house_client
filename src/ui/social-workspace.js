@@ -1,3 +1,5 @@
+import { getBrowserTimeZone, setHouseUiTimeZone, formatHouseUiDateTime } from "./date-time.js";
+
 const SECTIONS = [
   ["inbox", "Inbox"], ["notifications", "Notifications"], ["requests", "Requests"], ["contacts", "Contacts"],
   ["discover", "Discover"], ["profile", "Profile & preferences"], ["safety", "Blocks & mutes"],
@@ -29,7 +31,6 @@ const button = (text, action, kind = "secondary") => {
   });
   return node;
 };
-import { getBrowserTimeZone, setHouseUiTimeZone, formatHouseUiDateTime } from "./date-time.js";
 
 const dateText = value => formatHouseUiDateTime(value);
 const SOCIAL_DELIVERY_LABELS = Object.freeze({
@@ -85,7 +86,7 @@ export class HouseSocialWorkspace {
 
   updateTabLabel() {
     if (!this.tabElement) return;
-    const label = this.role === "owner" ? "Social Oversight" : "Social";
+    const label = this.role === "owner" ? "Social oversight" : "Social";
     this.tabElement.textContent = this.role === "user" && this.unreadNotificationCount > 0
       ? label + " (" + this.unreadNotificationCount + ")" : label;
   }

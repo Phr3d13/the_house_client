@@ -1135,17 +1135,37 @@ function renderResidentList() {
         const residentItem = document.createElement("div");
         residentItem.className = "resident-item";
         if (resident.id === selectedResidentId) residentItem.classList.add("active");
-        const lifecycleLabel = resident.status === "active"
-            ? "Active"
-            : (resident.status === "deactivated" ? "Deactivated" : (resident.status || "Unknown"));
+
+        const lifecycleState = residentLifecycleStates.get(resident.id) || null;
+        const currentStatus = resident.status === "deactivated"
+            ? "Deactivated"
+            : resident.status && resident.status !== "active"
+                ? String(resident.status)
+                : residentLifecycleLabel(lifecycleState);
+
         const name = document.createElement("div");
         name.className = "resident-name";
         name.textContent = resident.name || "Unnamed resident";
+
         const status = document.createElement("div");
         status.className = "resident-status";
-        status.textContent = lifecycleLabel;
-        status.title = "House participation state, not online presence or live activity";
+        status.textContent = currentStatus || "Status unavailable";
+        status.title = residentLifecycleTitle(lifecycleState);
         residentItem.append(name, status);
+
+        const pauseLabel = residentPauseLabel(lifecycleState);
+        if (pauseLabel) {
+            const pause = document.createElement("div");
+            pause.className = "resident-pause-indicator";
+            const reason = lifecycleState?.reason || lifecycleState?.system_pause_reason;
+            const safetyHold = lifecycleState?.system_paused === true ||
+                ["provider_outcome_uncertain", "capability_outcome_uncertain"].includes(reason);
+            pause.dataset.kind = safetyHold ? "safety" : "owner";
+            pause.textContent = pauseLabel;
+            pause.title = residentLifecycleTitle(lifecycleState);
+            residentItem.appendChild(pause);
+        }
+
         if (currentAccessRole !== "user") {
             appendResidentLifecycleControls(residentItem, resident);
             appendResidentWorkRunControls(residentItem, resident);
@@ -1155,7 +1175,6 @@ function renderResidentList() {
         residentList.appendChild(residentItem);
     });
 }
-
 
 function updateResidentLiveActivity(residentId, status) {
     if (typeof residentId !== "string") return;
@@ -1177,7 +1196,7 @@ function describeSystemPauseReason(reason) {
 }
 
 function residentLifecycleLabel(state) {
-    if (!state) return "Lifecycle: loading…";
+    if (!state) return "Loading status…";
     const liveLabels = {
         thinking: "Thinking",
         responding: "Responding",
@@ -1188,23 +1207,10 @@ function residentLifecycleLabel(state) {
         preparing_runtime: "Preparing runtime",
         outcome_uncertain: "Turn uncertain",
     };
-    const ownerPaused = state.owner_paused === true;
-    const systemPaused = state.system_paused === true || ["provider_outcome_uncertain", "capability_outcome_uncertain"].includes(state.reason);
-    const activeSystemHold = ["provider_outcome_uncertain", "capability_outcome_uncertain"].includes(state.reason);
-    if (ownerPaused && systemPaused) return "Paused by owner + House safety hold";
-    if (ownerPaused) return "Paused by owner";
-    if (systemPaused) return activeSystemHold
-        ? `Paused by House · ${describeSystemPauseReason(state.reason || state.system_pause_reason)}`
-        : "Paused by House · review complete; owner resume required";
     if (state.live_turn_status && liveLabels[state.live_turn_status]) return liveLabels[state.live_turn_status];
     if (state.scheduler?.inference_queued > 0) return "Queued for inference";
     if (state.scheduler?.deferred_busy) return "Waiting for active turn";
-    // Resident-chosen rest is an explicit lifecycle decision, not stale
-    // scheduled-autonomy state, and remains visible when autonomy is disabled.
     if (state.rest_kind === "resident_choice") return "Resident resting";
-    // Lifecycle phases and queued autonomy work can remain durable after the
-    // owner disables autonomy. Do not present those stale scheduler states as
-    // current activity; live House turns above remain visible independently.
     if (state.enabled !== true) return "Autonomy disabled";
     if (state.current_action) {
         if (state.phase === "reviewing") return "Reviewing";
@@ -1214,11 +1220,24 @@ function residentLifecycleLabel(state) {
     }
     if (state.phase === "dreaming") return "Dreaming";
     if (state.phase === "considering" && state.mode === "awake") return "Considering";
-
     if (state.pending_work_count > 0 && state.mode === "awake") return "Work queued";
     if (state.mode === "awake") return "Awake";
     if (state.mode === "asleep") return "Resting";
     return state.phase || "Unknown";
+}
+
+function residentPauseLabel(state) {
+    if (!state) return "";
+    const reason = state.reason || state.system_pause_reason;
+    const activeSystemHold = ["provider_outcome_uncertain", "capability_outcome_uncertain"].includes(reason);
+    const systemPaused = state.system_paused === true || activeSystemHold;
+    const ownerPaused = state.owner_paused === true;
+    if (ownerPaused && systemPaused) return "Paused by owner + House safety hold";
+    if (ownerPaused) return "Paused by owner";
+    if (systemPaused) return activeSystemHold
+        ? `Paused by House · ${describeSystemPauseReason(reason)}`
+        : "Paused by House · review complete; owner resume required";
+    return "";
 }
 
 function describeResidentLifecycleStatus(status) {
@@ -3196,6 +3215,38 @@ function getHouseTurnTimingForAssistantMessage(messageId) {
     return null;
 }
 
+async function loadConversationAttachmentImage(image, attachmentUrl) {
+    try {
+        const response = await apiFetch(attachmentUrl, { cache: "force-cache" });
+        if (!response.ok) throw new Error(`Attachment request failed: ${response.status}`);
+        const blob = await response.blob();
+        if (!blob.type.startsWith("image/")) throw new Error(`Unexpected attachment content type: ${blob.type || "unknown"}`);
+        const objectUrl = URL.createObjectURL(blob);
+        image.dataset.objectUrl = objectUrl;
+        image.addEventListener("load", () => {
+            URL.revokeObjectURL(objectUrl);
+            delete image.dataset.objectUrl;
+        }, { once: true });
+        image.addEventListener("error", () => {
+            URL.revokeObjectURL(objectUrl);
+            delete image.dataset.objectUrl;
+            image.alt = "Attached image could not be displayed";
+        }, { once: true });
+        image.src = objectUrl;
+        if (typeof image.decode === "function") {
+            try { await image.decode(); } catch { /* the error handler exposes the failed image state */ }
+            if (image.dataset.objectUrl === objectUrl) {
+                URL.revokeObjectURL(objectUrl);
+                delete image.dataset.objectUrl;
+            }
+        }
+    } catch (error) {
+        image.alt = "Attached image unavailable: " + error.message;
+        image.title = image.alt;
+        console.warn("Could not load conversation attachment:", error.message);
+    }
+}
+
 function renderMessageAttachments(messageDiv, message) {
     const attachments = Array.isArray(message.attachments)
         ? message.attachments.filter(item => item?.mime_type?.startsWith("image/") && typeof item.id === "string")
@@ -3238,7 +3289,7 @@ function renderMessageAttachments(messageDiv, message) {
         const attachmentUrl = `${API_BASE_URL}/conversations/${encodeURIComponent(message.conversation_id)}/messages/${encodeURIComponent(message.id)}/attachments/${encodeURIComponent(attachment.id)}`;
         image.title = "Open image in a new tab";
         image.addEventListener("click", () => window.open(attachmentUrl, "_blank", "noopener"));
-        image.src = attachmentUrl;
+        void loadConversationAttachmentImage(image, attachmentUrl);
         gallery.appendChild(image);
     }
 }
@@ -3312,6 +3363,12 @@ function renderMessage(message) {
         originLabel.className = "message-origin-label house-origin";
         originLabel.textContent = "House · Owner-requested planning cycle";
         originLabel.title = "This planning prompt was generated by House after an owner request.";
+        messageDiv.appendChild(originLabel);
+    } else if (message.role === "user" && messageSource === "owner_interjection") {
+        const originLabel = document.createElement("div");
+        originLabel.className = "message-origin-label";
+        originLabel.textContent = "Owner · Interjection";
+        originLabel.title = "Guidance queued for the current conversation after the active turn reaches its boundary.";
         messageDiv.appendChild(originLabel);
     }
 
@@ -4157,6 +4214,10 @@ function renderLiveStreamNow(stream) {
                 if (stream.userMessageId) message.dataset.streamUserMessageId = stream.userMessageId;
                 message.setAttribute("aria-live", "polite");
                 message.setAttribute("aria-atomic", "false");
+                const speaker = document.createElement("div");
+                speaker.className = "message-speaker";
+                speaker.textContent = residents.find(item => item.id === stream.residentId)?.name ||
+                    residents.find(item => item.id === selectedResidentId)?.name || "Resident";
                 const content = document.createElement("div");
                 content.className = "message-content";
                 const status = document.createElement("div");
@@ -4170,7 +4231,7 @@ function renderLiveStreamNow(stream) {
                 status.append(statusLabel, elapsedLabel);
                 const detail = document.createElement("div");
                 detail.className = "live-message-detail";
-                message.append(content, status, detail);
+                message.append(speaker, content, status, detail);
             }
         }
         if (stream.userMessageId && message.dataset.streamUserMessageId !== stream.userMessageId) {

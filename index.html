@@ -886,6 +886,14 @@ select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--house-
 }
 .resident-name { color: var(--house-text, #e0e0e0); font-size: .91rem; font-weight: 650; letter-spacing: -.01em; }
 .resident-status { color: var(--house-muted, #888); font-size: .75rem; }
+.resident-pause-indicator {
+  width: fit-content; margin-top: 2px; padding: 2px 7px;
+  border: 1px solid #6a542d; border-radius: 999px;
+  color: #e7c17a; background: #2b2418; font-size: .68rem; font-weight: 650;
+}
+.resident-pause-indicator[data-kind="safety"] {
+  border-color: #713d3d; color: #ffb0a8; background: #321f1f;
+}
 .resident-autonomy { border-radius: 999px; padding: 3px 8px; font-size: .68rem; font-weight: 650; letter-spacing: .025em; }
 .resident-autonomy.enabled {
   color: var(--house-primary, #4a90d9); background: var(--house-primary-soft, transparent);

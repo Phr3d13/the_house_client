@@ -411,7 +411,12 @@ test('optimistic message bubbles hydrate persisted image attachments', () => {
   assert.ok(helper.includes('message.attachments'));
   assert.ok(helper.includes('image.dataset.attachmentId = attachment.id'));
   assert.ok(helper.includes('renderedIds.has(attachment.id)'), 'repeated snapshots must not duplicate images');
-  assert.ok(helper.includes('image.src = attachmentUrl'));
+  assert.ok(helper.includes('void loadConversationAttachmentImage(image, attachmentUrl)'));
+  const loaderStart = client.indexOf('async function loadConversationAttachmentImage(image, attachmentUrl)');
+  const loaderEnd = client.indexOf('\n}', loaderStart) + 2;
+  const loader = client.slice(loaderStart, loaderEnd);
+  assert.ok(loader.includes('await apiFetch(attachmentUrl'), 'private attachment reads use the authenticated API wrapper');
+  assert.ok(loader.includes('image.src = objectUrl'), 'images render from a temporary object URL after validation');
 });
 
 test('uncertain turn events clear the Stop control and explain owner recovery', () => {

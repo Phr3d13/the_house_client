@@ -474,6 +474,10 @@ const requestHandler = async (req, res) => {
         .replace('from "./human-interaction-lease.js"', `from "./human-interaction-lease.js?v=${version}"`)
         .replace('from "./social-workspace.js"', `from "./social-workspace.js?v=${version}"`)
         .replace('from "./date-time.js"', `from "./date-time.js?v=${version}"`));
+    } else if (relativePath === 'src/ui/social-workspace.js') {
+      const version = await getClientVersion();
+      data = Buffer.from(data.toString('utf8')
+        .replace('from "./date-time.js"', `from "./date-time.js?v=${version}"`));
     }
     res.writeHead(200, {
       'Content-Type': contentType,

@@ -46,6 +46,14 @@ test('standalone client accepts the separate human user key and role-bound sessi
   assert.match(client, /setAccessRole\(session\.data\.role\)/);
 });
 
+test('standalone human accounts load and persist their local time zone', () => {
+  assert.match(client, /async function loadUserTimeZone\(\)/);
+  assert.match(client, /apiFetch\(\`\$\{API_BASE_URL\}\/users\/me/);
+  assert.match(client, /time_zone_mode: "auto"/);
+  assert.match(client, /setHouseUiTimeZone\(currentAccessRole === "user" \? getBrowserTimeZone\(\) : null\)/);
+  assert.match(client, /formatHouseUiDateTime\(/);
+});
+
 test('standalone client remains a chat interface without owner account administration', () => {
   for (const id of ['manageUsersBtn', 'manageUsersModal', 'houseSettingsBtn', 'toolProposalsBtn']) {
     assert.doesNotMatch(html, new RegExp('id=["\\x27]' + id + '["\\x27]'));

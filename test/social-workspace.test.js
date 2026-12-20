@@ -75,6 +75,19 @@ test("standalone Social experience contains consent requests and direct messagin
   assert.ok(source.includes('this.role !== "user") return;'), "notifications UI discards results after a role change");
 });
 
+test("standalone Social profile stores and applies the authenticated user's local time zone", async () => {
+  const source = await read("src/ui/social-workspace.js");
+  const client = await read("src/ui/client.js");
+  assert.ok(source.includes('this.api("users/me")'));
+  assert.ok(source.includes('field("Time zone (IANA identifier)", timeZoneInput)'));
+  assert.ok(source.includes('this.patch("users/me"'));
+  assert.ok(source.includes('time_zone_mode: timeZoneMode'));
+  assert.ok(source.includes('setHouseUiTimeZone(savedAccount.user?.time_zone'));
+  assert.ok(source.includes('formatHouseUiDateTime(value)'));
+  assert.ok(client.includes('async function loadUserTimeZone()'));
+  assert.ok(client.includes('setHouseUiTimeZone(timeZone)'));
+});
+
 test("standalone client never assigns the owner role to its Social workspace", async () => {
   const client = await read("src/ui/client.js");
   assert.ok(client.includes('socialWorkspace?.setRole(currentAccessRole === "user" ? "user" : null)'));
@@ -89,6 +102,11 @@ test("standalone Social module participates in asset versioning and remains text
     read("server.js"),
     read("src/ui/client.js"),
   ]);
+  assert.ok(clientServer.includes("src/ui/date-time.js"), "timezone helper is fingerprinted");
+  assert.ok(clientServer.includes('from "./date-time.js?v='), "Social asset imports a versioned timezone helper");
+  assert.match(clientServer, /relativePath === 'src\/ui\/social-workspace\.js'[\s\S]{0,180}date-time\.js/);
+  assert.ok(client.includes('from "./date-time.js"'), "client imports shared timezone formatter");
+  assert.ok(source.includes('from "./date-time.js"'), "Social imports shared timezone formatter");
   assert.ok(clientServer.includes("src/ui/social-workspace.js"));
   assert.ok(clientServer.includes('from "./social-workspace.js?v='));
   assert.ok(client.includes('from "./social-workspace.js"'));

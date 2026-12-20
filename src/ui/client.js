@@ -7,7 +7,7 @@ import {
     resolveConversationSelection,
 } from "./active-workspace.js";
 import { getStandaloneCapabilityOutcomes, getStandaloneProviderOutcomes } from "./work-recovery-counts.js";
-import { getBrowserTimeZone, setHouseUiTimeZone, formatHouseUiDateTime, formatHouseUiDate, formatHouseUiTime } from "./date-time.js";
+import { getBrowserTimeZone, setHouseUiTimeZone, formatHouseUiDateTime, formatHouseUiDate, formatHouseUiTime, parseHouseUiTimestamp } from "./date-time.js";
 import { parseResidentListPage, describeResidentConnectionError, getResidentEmptyState } from "./resident-connection.js";
 
 /**
@@ -1495,7 +1495,7 @@ function appendResidentWorkRunControls(residentItem, resident) {
                 : run.status.replaceAll("_", " ");
         card.appendChild(status);
 
-        const deadline = Number.isFinite(Date.parse(run.deadline_at))
+        const deadline = parseHouseUiTimestamp(run.deadline_at)
             ? formatHouseUiDateTime(run.deadline_at) : "Unknown";
         const metadata = document.createElement("div");
         metadata.className = "resident-work-run-meta";
@@ -2510,7 +2510,7 @@ function renderPaletteLibrary(entries, residentId, revision) {
             ?(residents.find(item=>item.id===creator.id)?.name||"Resident")
             :creator.kind==="user"?"House user":creator.kind==="owner"?"House owner":"Legacy palette";
         const approvedAt=entry.approved_at||entry.created_at;
-        const approvedDate=approvedAt&&Number.isFinite(Date.parse(approvedAt))
+        const approvedDate=approvedAt&&parseHouseUiTimestamp(approvedAt)
             ?formatHouseUiDate(approvedAt):"approval date unavailable";
         provenance.textContent=`Created by ${creatorName} · approved ${approvedDate}`;
         const swatches=document.createElement("div");
@@ -3376,8 +3376,8 @@ function describeToolUseCall(call, residentName) {
 
 function renderToolUseGroupElement(group, calls, residentName) {
     const orderedCalls = [...calls].sort((left, right) => {
-        const leftTime = Date.parse(left.created_at || "");
-        const rightTime = Date.parse(right.created_at || "");
+        const leftTime = parseHouseUiTimestamp(left.created_at)?.getTime() ?? NaN;
+        const rightTime = parseHouseUiTimestamp(right.created_at)?.getTime() ?? NaN;
         if (Number.isFinite(leftTime) && Number.isFinite(rightTime) && leftTime !== rightTime) {
             return leftTime - rightTime;
         }

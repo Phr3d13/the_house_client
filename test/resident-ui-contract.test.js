@@ -54,3 +54,27 @@ test('standalone resident lifecycle distinguishes owner pauses from House safety
   assert.match(ui, /state\?\.owner_paused \|\| state\?\.system_paused/);
   assert.match(ui, /This is an owner pause and will not page the Doctor/);
 });
+
+
+test("standalone resident cards show live activity with pause state separated", () => {
+  const start = ui.indexOf("function renderResidentList()");
+  const end = ui.indexOf("function updateResidentLiveActivity(", start);
+  const renderer = ui.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(renderer.includes("residentLifecycleLabel(lifecycleState)"), "active residents show lifecycle activity instead of a generic Active label");
+  assert.ok(renderer.includes("residentPauseLabel(lifecycleState)"), "pause state is rendered separately from active prompt status");
+  assert.ok(renderer.includes("resident-pause-indicator"), "pause status has a distinct visual indicator");
+  assert.ok(renderer.includes('pause.dataset.kind = safetyHold ? "safety" : "owner"'), "House safety holds are distinguishable from owner pauses");
+  assert.match(ui, /function residentPauseLabel\(state\)/);
+});
+
+test("standalone chat identifies owner interjections and labels live resident streams", () => {
+  assert.ok(ui.includes('messageSource === "owner_interjection"'));
+  assert.ok(ui.includes('originLabel.textContent = "Owner · Interjection"'));
+  const start = ui.indexOf("function renderLiveStreamNow(");
+  const end = ui.indexOf("function renderActiveStreamsForResident(", start);
+  const renderer = ui.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(renderer, /speaker\.textContent = residents\.find\(item => item\.id === stream\.residentId\)/);
+  assert.ok(renderer.includes("message.append(speaker, content, status, detail)"));
+});

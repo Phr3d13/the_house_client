@@ -102,6 +102,9 @@ test("standalone Social module participates in asset versioning and remains text
     read("server.js"),
     read("src/ui/client.js"),
   ]);
+  assert.ok(clientServer.includes("src/ui/date-time.js"), "timezone helper is fingerprinted");
+  assert.ok(client.includes('from "./date-time.js"'), "client imports shared timezone formatter");
+  assert.ok(source.includes('from "./date-time.js"'), "Social imports shared timezone formatter");
   assert.ok(clientServer.includes("src/ui/social-workspace.js"));
   assert.ok(clientServer.includes('from "./social-workspace.js?v='));
   assert.ok(client.includes('from "./social-workspace.js"'));

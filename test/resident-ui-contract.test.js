@@ -78,3 +78,14 @@ test("standalone chat identifies owner interjections and labels live resident st
   assert.match(renderer, /speaker\.textContent = residents\.find\(item => item\.id === stream\.residentId\)/);
   assert.ok(renderer.includes("message.append(speaker, content, status, detail)"));
 });
+
+
+test("standalone private image attachments use authenticated loading and revoke object URLs", () => {
+  assert.match(ui, /async function loadConversationAttachmentImage\(image, attachmentUrl\)/);
+  assert.ok(ui.includes("await apiFetch(attachmentUrl, { cache: \"force-cache\" })"), "attachment loads use the authenticated API wrapper");
+  assert.ok(ui.includes("const blob = await response.blob()"));
+  assert.ok(ui.includes('if (!blob.type.startsWith("image/"))'), "non-image responses are not rendered as images");
+  assert.ok(ui.includes("URL.createObjectURL(blob)"));
+  assert.ok(ui.includes("URL.revokeObjectURL(objectUrl)"), "temporary image URLs are released after decoding or failure");
+  assert.ok(ui.includes("void loadConversationAttachmentImage(image, attachmentUrl)"));
+});

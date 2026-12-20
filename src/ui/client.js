@@ -7,6 +7,7 @@ import {
     resolveConversationSelection,
 } from "./active-workspace.js";
 import { getStandaloneCapabilityOutcomes, getStandaloneProviderOutcomes } from "./work-recovery-counts.js";
+import { getBrowserTimeZone, setHouseUiTimeZone, formatHouseUiDateTime, formatHouseUiDate, formatHouseUiTime } from "./date-time.js";
 import { parseResidentListPage, describeResidentConnectionError, getResidentEmptyState } from "./resident-connection.js";
 
 /**
@@ -111,6 +112,7 @@ function setHouseConnectionStatus(state, message) {
 
 function setAccessRole(role) {
     currentAccessRole = role === "user" ? "user" : "owner";
+    setHouseUiTimeZone(currentAccessRole === "user" ? getBrowserTimeZone() : null);
     document.body.dataset.accessRole = currentAccessRole;
     if (houseSignOutButton) houseSignOutButton.hidden = false;
     if (socialWorkspaceTab) socialWorkspaceTab.hidden = currentAccessRole !== "user";
@@ -181,6 +183,7 @@ ownerLoginForm?.addEventListener("submit", async event => {
         // The server replaces it with an HttpOnly session cookie.
         ownerApiKeyInput.value = "";
         setAccessRole(result.data?.role || "owner");
+        if (currentAccessRole === "user") await loadUserTimeZone();
         ownerLoginError.textContent = "";
         ownerLoginModal.classList.add("hidden");
         const resolve = resolveOwnerLogin;
@@ -213,6 +216,38 @@ async function apiFetch(input, init = {}) {
         startToolApprovalWatch();
     }
     return fetch(input, options);
+}
+
+async function loadUserTimeZone() {
+    if (currentAccessRole !== "user") return;
+    const detectedTimeZone = getBrowserTimeZone();
+    setHouseUiTimeZone(detectedTimeZone);
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/users/me`, { cache: "no-store" });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success !== true || !result.data?.user) {
+            throw new Error(result.error || "Could not load user preferences");
+        }
+        const user = result.data.user;
+        const mode = user.time_zone_mode === "manual" ? "manual" : "auto";
+        let timeZone = mode === "manual" && user.time_zone ? user.time_zone : detectedTimeZone;
+        if (mode === "auto" && user.time_zone !== detectedTimeZone) {
+            const updated = await apiFetch(`${API_BASE_URL}/users/me`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ time_zone: detectedTimeZone, time_zone_mode: "auto" }),
+            });
+            const outcome = await updated.json().catch(() => ({}));
+            if (!updated.ok || outcome.success !== true) {
+                throw new Error(outcome.error || "Could not save the detected time zone");
+            }
+            timeZone = outcome.data?.user?.time_zone || detectedTimeZone;
+        }
+        setHouseUiTimeZone(timeZone);
+    } catch (error) {
+        console.debug("User time-zone preference unavailable; using this device's time zone:", error.message);
+        setHouseUiTimeZone(detectedTimeZone);
+    }
 }
 
 async function switchHouseAccount() {
@@ -447,7 +482,7 @@ function renderConversationToolbar() {
         const unread = Math.max(0, Number(conversation.unread_count) || 0);
         return {
             value: conversation.id,
-            label: (date ? title + " · " + new Date(date).toLocaleDateString() : title) +
+            label: (date ? title + " · " + formatHouseUiDate(date) : title) +
                 (unread ? " · " + unread + " unread" : ""),
         };
     });
@@ -1461,7 +1496,7 @@ function appendResidentWorkRunControls(residentItem, resident) {
         card.appendChild(status);
 
         const deadline = Number.isFinite(Date.parse(run.deadline_at))
-            ? new Date(run.deadline_at).toLocaleString() : "Unknown";
+            ? formatHouseUiDateTime(run.deadline_at) : "Unknown";
         const metadata = document.createElement("div");
         metadata.className = "resident-work-run-meta";
         metadata.textContent = "Slices completed: " + (Number(run.completed_slices) || 0) + " · Deadline: " + deadline;
@@ -1481,7 +1516,7 @@ function appendResidentWorkRunControls(residentItem, resident) {
         if (archived) {
             const archivedAt = document.createElement("div");
             archivedAt.className = "resident-work-run-meta";
-            archivedAt.textContent = "Archived " + new Date(run.archived_at).toLocaleString() + " · History retained";
+            archivedAt.textContent = "Archived " + formatHouseUiDateTime(run.archived_at) + " · History retained";
             card.appendChild(archivedAt);
         }
 
@@ -2476,7 +2511,7 @@ function renderPaletteLibrary(entries, residentId, revision) {
             :creator.kind==="user"?"House user":creator.kind==="owner"?"House owner":"Legacy palette";
         const approvedAt=entry.approved_at||entry.created_at;
         const approvedDate=approvedAt&&Number.isFinite(Date.parse(approvedAt))
-            ?new Date(approvedAt).toLocaleDateString():"approval date unavailable";
+            ?formatHouseUiDate(approvedAt):"approval date unavailable";
         provenance.textContent=`Created by ${creatorName} · approved ${approvedDate}`;
         const swatches=document.createElement("div");
         swatches.className="palette-swatches";
@@ -2638,7 +2673,7 @@ async function loadInferenceUsage(residentId = selectedResidentId) {
                 row.className = "inference-usage-row";
                 const left = document.createElement("span");
                 const right = document.createElement("span");
-                left.textContent = `${invocation.started_at ? new Date(invocation.started_at).toLocaleString() : "Unknown time"} · ${invocation.model_id || invocation.provider_id || "Unknown model"} · ${invocation.status}`;
+                left.textContent = `${invocation.started_at ? formatHouseUiDateTime(invocation.started_at) : "Unknown time"} · ${invocation.model_id || invocation.provider_id || "Unknown model"} · ${invocation.status}`;
                 right.textContent = `${formatUsageNumber(invocation.total_tokens)} tokens · ${formatUsageDuration(invocation.wall_duration_ms)}`;
                 row.append(left, right);
                 inferenceUsageHistory.appendChild(row);
@@ -4444,7 +4479,7 @@ function setHouseEventStreamStatus(state, detail = "") {
         indicator.textContent = "Live updates: connecting…";
     }
     const lastEvent = houseEventLastAt
-        ? `Last event: ${houseEventLastAt.toLocaleTimeString()} (${houseEventLastType || "unknown"})`
+        ? `Last event: ${formatHouseUiTime(houseEventLastAt)} (${houseEventLastType || "unknown"})`
         : "No House events received in this browser session yet.";
     indicator.title = [detail || `Event stream ${state}.`, lastEvent].join("\n");
 }
@@ -4871,7 +4906,10 @@ async function init() {
     try {
         const sessionResponse = await fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" });
         const session = sessionResponse.ok ? await sessionResponse.json() : null;
-        if (session?.data?.authenticated) setAccessRole(session.data.role);
+        if (session?.data?.authenticated) {
+            setAccessRole(session.data.role);
+            if (currentAccessRole === "user") await loadUserTimeZone();
+        }
     } catch {}
     if (currentAccessRole === "owner") await loadOwnerDisplayName();
     // Local bootstrap is available only from loopback when no House session
@@ -5005,7 +5043,7 @@ function renderPendingApprovals(pending) {
             const args = document.createElement("pre");
             args.textContent = JSON.stringify(request.arguments ?? {}, null, 2);
             const expiry = document.createElement("small");
-            expiry.textContent = `Expires ${request.expires_at ? new Date(request.expires_at).toLocaleTimeString() : "soon"}`;
+            expiry.textContent = `Expires ${request.expires_at ? formatHouseUiTime(request.expires_at) : "soon"}`;
             const actions = document.createElement("div");
             actions.className = "contextual-approval-actions";
             const approve = document.createElement("button");

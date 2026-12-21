@@ -495,3 +495,10 @@ test('client-facing session cookies gain Secure when TLS terminates in the clien
     ],
   );
 });
+
+
+test('active turn elapsed time is interpolated locally without server heartbeat events', () => {
+  assert.match(client, /elapsed_observed_at_ms: Date\.now\(\)/);
+  assert.match(client, /baseElapsed \+ Math\.max\(0, Date\.now\(\) - observedAt\)/);
+  assert.match(client, /window\.setInterval\(\(\) => \{\s*if \(document\.hidden\) return;\s*for \(const userMessageId of new Set\(activeTurnMessageByResident\.values\(\)\)\) \{\s*updateTurnElapsedDisplay\(userMessageId\);\s*\}\s*\}, 1000\)/);
+});

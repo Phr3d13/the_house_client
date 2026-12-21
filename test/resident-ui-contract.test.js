@@ -57,15 +57,15 @@ test('standalone resident lifecycle distinguishes owner pauses from House safety
 
 
 test("standalone resident cards show live activity with pause state separated", () => {
-  const start = ui.indexOf("function renderResidentList()");
-  const end = ui.indexOf("function updateResidentLiveActivity(", start);
+  const start = ui.indexOf("function updateResidentListItemNow(resident)");
+  const end = ui.indexOf("function updateResidentListItem(resident)", start);
   const renderer = ui.slice(start, end);
   assert.ok(start >= 0 && end > start);
   assert.ok(renderer.includes("residentLifecycleLabel(lifecycleState)"), "active residents show lifecycle activity instead of a generic Active label");
   assert.ok(renderer.includes("residentPauseLabel(lifecycleState)"), "pause state is rendered separately from active prompt status");
-  assert.ok(renderer.includes("resident-pause-indicator"), "pause status has a distinct visual indicator");
-  assert.ok(renderer.includes('pause.dataset.kind = safetyHold ? "safety" : "owner"'), "House safety holds are distinguishable from owner pauses");
-  assert.match(ui, /function residentPauseLabel\(state\)/);
+  assert.ok(ui.includes('pause.className = "resident-pause-indicator"'), "pause status has a distinct visual indicator");
+  assert.ok(renderer.includes('entry.pause.dataset.kind = lifecycleState?.system_paused'), "House safety holds are distinguishable from owner pauses");
+  assert.ok(ui.includes("function residentPauseLabel(state)"));
 });
 
 test("standalone chat identifies owner interjections and labels live resident streams", () => {
@@ -88,4 +88,48 @@ test("standalone private image attachments use authenticated loading and revoke 
   assert.ok(ui.includes("URL.createObjectURL(blob)"));
   assert.ok(ui.includes("URL.revokeObjectURL(objectUrl)"), "temporary image URLs are released after decoding or failure");
   assert.ok(ui.includes("void loadConversationAttachmentImage(image, attachmentUrl)"));
+});
+
+
+test('standalone client defers background UI replacement while a surface is in use', () => {
+  for (const fragment of [
+    'function houseUiSurfaceIsInUse(surface)',
+    'surface.matches(":hover")',
+    'function updateHouseUiSurface(surface, update)',
+    'deferredHouseUiUpdates.set(surface, update)',
+    'selection.anchorNode',
+    'document.addEventListener("selectionchange"',
+    'function setHouseUiText(element, value)',
+  ]) assert.ok(ui.includes(fragment), 'missing UI preservation behavior: ' + fragment);
+});
+
+test('resident sidebar refreshes reconcile stable cards and update only the affected live card', () => {
+  assert.ok(ui.includes('const residentListItemCache = new Map()'));
+  const start = ui.indexOf('function renderResidentListNow()');
+  const end = ui.indexOf('function updateResidentLiveActivity(', start);
+  const renderer = ui.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(renderer.includes('residentList.insertBefore(entry.item, current)'));
+  assert.equal(renderer.includes('residentList.innerHTML = ""'), false);
+  const liveStart = ui.indexOf('function updateResidentLiveActivity(');
+  const liveEnd = ui.indexOf('function describeSystemPauseReason(', liveStart);
+  assert.ok(ui.slice(liveStart, liveEnd).includes('updateResidentListItem(resident)'));
+});
+
+test('tool-use notices keep their disclosure and call rows stable across snapshots', () => {
+  const start = ui.indexOf('function renderToolUseGroupElement(group, calls, residentName)');
+  const end = ui.indexOf('function renderToolCallNotice(', start);
+  const renderer = ui.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(renderer.includes('updateHouseUiSurface(group'));
+  assert.ok(renderer.includes('existingRows = new Map'));
+  assert.ok(renderer.includes('callList.insertBefore(row, current)'));
+  assert.equal(renderer.includes('group.replaceChildren'), false);
+});
+
+test('inference usage history reconciles keyed rows and skips unchanged snapshots', () => {
+  assert.ok(ui.includes('const inferenceUsageSnapshotSignatures = new Map()'));
+  assert.ok(ui.includes('function renderInferenceUsageHistory(invocations)'));
+  assert.ok(ui.includes('const inferenceUsageRows = new Map()'));
+  assert.ok(ui.includes('inferenceUsageSnapshotSignatures.get(residentId) === signature'));
 });

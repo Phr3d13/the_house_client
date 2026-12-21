@@ -89,3 +89,45 @@ test("standalone private image attachments use authenticated loading and revoke 
   assert.ok(ui.includes("URL.revokeObjectURL(objectUrl)"), "temporary image URLs are released after decoding or failure");
   assert.ok(ui.includes("void loadConversationAttachmentImage(image, attachmentUrl)"));
 });
+
+
+test('standalone client defers background UI replacement while a surface is in use', () => {
+  assert.match(ui, /function houseUiSurfaceIsInUse\\(surface\\)/);
+  assert.match(ui, /surface\\.matches\\(":hover"\\)/);
+  assert.match(ui, /function updateHouseUiSurface\\(surface, update\\)/);
+  assert.match(ui, /deferredHouseUiUpdates\\.set\\(surface, update\\)/);
+  assert.match(ui, /selection\\.anchorNode/);
+  assert.match(ui, /document\\.addEventListener\\("selectionchange"/);
+  assert.match(ui, /function setHouseUiText\\(element, value\\)/);
+});
+
+test('resident sidebar refreshes reconcile stable cards and update only the affected live card', () => {
+  assert.match(ui, /const residentListItemCache = new Map\\(\\)/);
+  const start = ui.indexOf('function renderResidentListNow()');
+  const end = ui.indexOf('function updateResidentLiveActivity(', start);
+  const renderer = ui.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(renderer, /residentList\\.insertBefore\\(entry\\.item, current\\)/);
+  assert.doesNotMatch(renderer, /residentList\\.innerHTML = ""/);
+  const liveStart = ui.indexOf('function updateResidentLiveActivity(');
+  const liveEnd = ui.indexOf('function describeSystemPauseReason(', liveStart);
+  assert.match(ui.slice(liveStart, liveEnd), /updateResidentListItem\\(resident\\)/);
+});
+
+test('tool-use notices keep their disclosure and call rows stable across snapshots', () => {
+  const start = ui.indexOf('function renderToolUseGroupElement(group, calls, residentName)');
+  const end = ui.indexOf('function renderToolCallNotice(', start);
+  const renderer = ui.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(renderer, /updateHouseUiSurface\\(group/);
+  assert.match(renderer, /existingRows = new Map/);
+  assert.match(renderer, /callList\\.insertBefore\\(row, current\\)/);
+  assert.doesNotMatch(renderer, /group\\.replaceChildren/);
+});
+
+test('inference usage history reconciles keyed rows and skips unchanged snapshots', () => {
+  assert.match(ui, /const inferenceUsageSnapshotSignatures = new Map\\(\\)/);
+  assert.match(ui, /function renderInferenceUsageHistory\\(invocations\\)/);
+  assert.match(ui, /const inferenceUsageRows = new Map\\(\\)/);
+  assert.match(ui, /inferenceUsageSnapshotSignatures\\.get\\(residentId\\) === signature/);
+});

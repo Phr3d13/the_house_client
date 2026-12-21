@@ -3150,8 +3150,13 @@ function pinHouseTurnElapsed(timing) {
 function updateTurnElapsedDisplay(userMessageId) {
     const timing = turnTimingsByUserMessage.get(userMessageId);
     if (!timing) return;
-    const elapsed = `Elapsed ${formatPromptElapsedDuration(timing.elapsed_ms)}`;
     const finished = Boolean(timing.finished_at);
+    const baseElapsed = Math.max(0, Number(timing.elapsed_ms) || 0);
+    const observedAt = Number(timing.elapsed_observed_at_ms) || Date.now();
+    const elapsedMs = finished
+        ? baseElapsed
+        : baseElapsed + Math.max(0, Date.now() - observedAt);
+    const elapsed = `Elapsed ${formatPromptElapsedDuration(elapsedMs)}`;
 
     for (const status of chatContainer.querySelectorAll(".live-message-status[data-user-message-id]")) {
         if (status.dataset.userMessageId !== userMessageId) continue;
@@ -3191,6 +3196,7 @@ function applyHouseTurnTiming(timing) {
         elapsed_ms: previous?.finished_at
             ? previous.elapsed_ms
             : Math.max(previous?.elapsed_ms || 0, elapsed),
+        elapsed_observed_at_ms: Date.now(),
         finished_at: timing.finished_at || previous?.finished_at || null,
     };
     turnTimingsByUserMessage.set(userMessageId, next);
@@ -4984,6 +4990,14 @@ async function init() {
     // that already exist and provides their conversation/work surface.
     connectHouseEventStream();
     window.setInterval(syncConversationState, 15_000);
+    // Animate elapsed time locally from the latest House-authoritative
+    // baseline; this avoids writing a durable SSE heartbeat every second.
+    window.setInterval(() => {
+        if (document.hidden) return;
+        for (const userMessageId of new Set(activeTurnMessageByResident.values())) {
+            updateTurnElapsedDisplay(userMessageId);
+        }
+    }, 1000);
     if (currentAccessRole !== "user") {
         window.setInterval(() => {
             if (!document.hidden && selectedResidentId) void loadInferenceUsage(selectedResidentId);

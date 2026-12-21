@@ -65,7 +65,7 @@ test("standalone resident cards show live activity with pause state separated", 
   assert.ok(renderer.includes("residentPauseLabel(lifecycleState)"), "pause state is rendered separately from active prompt status");
   assert.ok(renderer.includes("resident-pause-indicator"), "pause status has a distinct visual indicator");
   assert.ok(renderer.includes('entry.pause.dataset.kind = lifecycleState?.system_paused'), "House safety holds are distinguishable from owner pauses");
-  assert.match(ui, /function residentPauseLabel\\(state\\)/);
+  assert.ok(ui.includes("function residentPauseLabel(state)"));
 });
 
 test("standalone chat identifies owner interjections and labels live resident streams", () => {

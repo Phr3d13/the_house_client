@@ -63,7 +63,7 @@ test("standalone resident cards show live activity with pause state separated", 
   assert.ok(start >= 0 && end > start);
   assert.ok(renderer.includes("residentLifecycleLabel(lifecycleState)"), "active residents show lifecycle activity instead of a generic Active label");
   assert.ok(renderer.includes("residentPauseLabel(lifecycleState)"), "pause state is rendered separately from active prompt status");
-  assert.ok(renderer.includes("resident-pause-indicator"), "pause status has a distinct visual indicator");
+  assert.ok(ui.includes('pause.className = "resident-pause-indicator"'), "pause status has a distinct visual indicator");
   assert.ok(renderer.includes('entry.pause.dataset.kind = lifecycleState?.system_paused'), "House safety holds are distinguishable from owner pauses");
   assert.ok(ui.includes("function residentPauseLabel(state)"));
 });

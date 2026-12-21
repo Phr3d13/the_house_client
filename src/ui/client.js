@@ -1244,9 +1244,9 @@ function residentLifecycleControlsSignature(state, busy) {
 }
 
 function createResidentListItem(resident) {
-    const item = document.createElement("div");
-    item.className = "resident-item";
-    item.dataset.residentId = resident.id;
+    const residentItem = document.createElement("div");
+    residentItem.className = "resident-item";
+    residentItem.dataset.residentId = resident.id;
 
     const name = document.createElement("div");
     name.className = "resident-name";
@@ -1263,10 +1263,10 @@ function createResidentListItem(resident) {
     const workRecoveryControls = document.createElement("div");
     workRecoveryControls.className = "resident-work-recovery-slot";
 
-    item.append(name, status, pause, autonomy, lifecycleControls, workRunControls, workRecoveryControls);
-    item.addEventListener("click", () => selectResident(resident.id));
+    residentItem.append(name, status, pause, autonomy, lifecycleControls, workRunControls, workRecoveryControls);
+    residentItem.addEventListener("click", () => selectResident(resident.id));
     return {
-        item, name, status, pause, autonomy, lifecycleControls, workRunControls, workRecoveryControls,
+        item: residentItem, name, status, pause, autonomy, lifecycleControls, workRunControls, workRecoveryControls,
         lifecycleSignature: null, workRunSignature: undefined, workRecoverySignature: undefined,
     };
 }

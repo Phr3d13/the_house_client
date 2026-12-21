@@ -1544,41 +1544,45 @@ function residentLifecycleTitle(state) {
     return details.join("\n") || "No additional lifecycle details.";
 }
 
-let residentLifecycleRefreshInFlight = false;
+let residentLifecycleRefreshPromise = null;
 let residentLifecycleRefreshRequested = false;
 
-async function refreshResidentLifecycles() {
-    if (residentLifecycleRefreshInFlight) {
+function refreshResidentLifecycles() {
+    if (residentLifecycleRefreshPromise) {
+        // Coalesce any refreshes that arrive during this pass into one latest
+        // pass, and let callers await the complete reconciliation.
         residentLifecycleRefreshRequested = true;
-        return;
+        return residentLifecycleRefreshPromise;
     }
-    residentLifecycleRefreshInFlight = true;
-    try {
-        do {
-            residentLifecycleRefreshRequested = false;
-            const current = [...residents];
-            await Promise.allSettled(current.map(async resident => {
-                const response = await apiFetch(`${API_BASE_URL}/residents/${encodeURIComponent(resident.id)}/lifecycle`, { cache: "no-store" });
-                const result = await response.json();
-                if (!response.ok || !result.success) throw new Error(result.error || "Lifecycle unavailable");
-                const previous = residentLifecycleStates.get(resident.id) || {};
-                const next = { ...previous, ...result.data };
-                if ((result.data.scheduler?.inference_active || 0) > 0) {
-                    next.live_turn_status = previous.live_turn_status || "thinking";
-                } else {
-                    delete next.live_turn_status;
-                }
-                residentLifecycleStates.set(resident.id, next);
-                try { await refreshResidentWorkRecovery(resident.id); }
-                catch (error) { console.warn("Resident work recovery unavailable:", error.message); }
-                try { await refreshResidentWorkRuns(resident.id); }
-                catch (error) { console.warn("Resident long-running work unavailable:", error.message); }
-            }));
-            renderResidentList();
-        } while (residentLifecycleRefreshRequested);
-    } finally {
-        residentLifecycleRefreshInFlight = false;
-    }
+    residentLifecycleRefreshPromise = (async () => {
+        try {
+            do {
+                residentLifecycleRefreshRequested = false;
+                const current = [...residents];
+                await Promise.allSettled(current.map(async resident => {
+                    const response = await apiFetch(`${API_BASE_URL}/residents/${encodeURIComponent(resident.id)}/lifecycle`, { cache: "no-store" });
+                    const result = await response.json();
+                    if (!response.ok || !result.success) throw new Error(result.error || "Lifecycle unavailable");
+                    const previous = residentLifecycleStates.get(resident.id) || {};
+                    const next = { ...previous, ...result.data };
+                    if ((result.data.scheduler?.inference_active || 0) > 0) {
+                        next.live_turn_status = previous.live_turn_status || "thinking";
+                    } else {
+                        delete next.live_turn_status;
+                    }
+                    residentLifecycleStates.set(resident.id, next);
+                    try { await refreshResidentWorkRecovery(resident.id); }
+                    catch (error) { console.warn("Resident work recovery unavailable:", error.message); }
+                    try { await refreshResidentWorkRuns(resident.id); }
+                    catch (error) { console.warn("Resident long-running work unavailable:", error.message); }
+                }));
+                renderResidentList();
+            } while (residentLifecycleRefreshRequested);
+        } finally {
+            residentLifecycleRefreshPromise = null;
+        }
+    })();
+    return residentLifecycleRefreshPromise;
 }
 
 function appendResidentLifecycleControls(residentItem, resident) {
@@ -3316,6 +3320,9 @@ async function syncConversationState() {
         renderConversationToolbar();
         renderConversationMessages(state.messages || [], state.tool_calls || [], state.turn_timings || []);
         await loadResidentVisualIdentity(residentId, revision);
+        if (revision !== residentSelectionRevision || residentId !== selectedResidentId ||
+            activeConversationId !== selectedConversation.id ||
+            historyRevision !== conversationHistoryRevision || conversationHistoryLoadInFlight) return;
         const activeTurn = (state.active_turns || []).find(turn => ["pending", "running"].includes(turn.status)) || null;
         if (activeTurn?.error) showUncertainTurnNotice(activeTurn);
         reconcileResidentRuntimeStatus(residentId, activeTurn);

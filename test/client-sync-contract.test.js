@@ -60,7 +60,8 @@ test('assistant output remains split into separate bubbles around tool calls', (
 
 test('tool notices wait for their originating prompt and reconcile by live call ID', () => {
   assert.ok(client.includes("payload.data?.user_message?.id || payload.user_message_id"));
-  assert.ok(client.includes("group.dataset.toolCallId = latest.call_id"));
+  assert.ok(client.includes('const callId = latest.call_id || latest.callId || ""'));
+  assert.ok(client.includes("if (group.dataset.toolCallId !== callId) group.dataset.toolCallId = callId"));
   assert.ok(client.includes("tool-use-notice live-tool-notice"));
   assert.ok(client.includes("if (!userMessage)"));
   assert.ok(client.includes("existingGroup?.remove();"));

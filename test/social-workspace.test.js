@@ -125,3 +125,14 @@ test("standalone Social rejects stale view results and retries direct messages i
   assert.ok(source.includes("server may already have persisted the message"), "ambiguous network failures preserve the retry key");
   assert.ok(source.includes("House Doctor appointments are identified in Social."), "the confidentiality boundary is explained in the Social UI");
 });
+
+
+test("Social background refreshes retain navigation nodes and defer while content is in use", async () => {
+  const source = await read("src/ui/social-workspace.js");
+  assert.match(source, /this\\.navButtons = new Map\\(\\)/);
+  assert.match(source, /surfaceIsInUse\\(surface = this\\.content\\)/);
+  assert.match(source, /queueBackgroundRefresh\\(\\)/);
+  assert.match(source, /this\\.pendingBackgroundRefresh = true/);
+  assert.match(source, /this\\.nav\\.insertBefore\\(item, current\\)/);
+  assert.doesNotMatch(source, /renderNav\\(\\) \\{\\s*this\\.nav\\.replaceChildren\\(\\)/);
+});

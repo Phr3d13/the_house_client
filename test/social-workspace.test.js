@@ -137,8 +137,8 @@ test("Social background refreshes retain navigation nodes and defer while conten
     "this.nav.insertBefore(item, current)",
   ]) assert.ok(source.includes(fragment), "missing Social refresh behavior: " + fragment);
   const navStart = source.indexOf("  renderNav() {");
-  const navEnd = source.indexOf("\n  ", navStart + 5);
-  assert.ok(navStart >= 0);
+  const navEnd = source.indexOf("\n  async open(", navStart);
+  assert.ok(navStart >= 0 && navEnd > navStart);
   const nav = source.slice(navStart, navEnd);
   assert.ok(nav.includes("this.nav.insertBefore(item, current)"));
   assert.equal(nav.includes("this.nav.replaceChildren()"), false);

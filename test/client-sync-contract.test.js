@@ -130,6 +130,15 @@ test('conversation UI restores canonical messages and durable partial-turn check
   assert.match(client, /window\.setInterval\(syncConversationState, 15_000\)/);
 });
 
+test('conversation history is guarded by the newest thread selection and shows its loading state', () => {
+  assert.match(client, /let conversationHistoryRevision = 0;/);
+  assert.match(client, /const historyRevision = \+\+conversationHistoryRevision;/);
+  assert.match(client, /const isCurrentLoad = \(\) => historyRevision === conversationHistoryRevision[\s\S]*?activeConversationId === conversationId/);
+  assert.match(client, /showEmptyState\("Loading conversation…"\)/);
+  assert.match(client, /if \(conversationHistoryLoadInFlight\) \{\s*conversationSyncRequested = true;/);
+  assert.match(client, /historyRevision !== conversationHistoryRevision \|\| conversationHistoryLoadInFlight/);
+});
+
 test('interjection-yield checkpoint messages and partial response bubbles stay hidden', () => {
   const renderer = client.match(/function renderMessage\(message\) \{[\s\S]*?\n\}/)?.[0] || '';
   assert.match(renderer, /metadata\.source === "house_cooperative_yield"/);

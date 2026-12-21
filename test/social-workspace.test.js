@@ -129,10 +129,17 @@ test("standalone Social rejects stale view results and retries direct messages i
 
 test("Social background refreshes retain navigation nodes and defer while content is in use", async () => {
   const source = await read("src/ui/social-workspace.js");
-  assert.match(source, /this\\.navButtons = new Map\\(\\)/);
-  assert.match(source, /surfaceIsInUse\\(surface = this\\.content\\)/);
-  assert.match(source, /queueBackgroundRefresh\\(\\)/);
-  assert.match(source, /this\\.pendingBackgroundRefresh = true/);
-  assert.match(source, /this\\.nav\\.insertBefore\\(item, current\\)/);
-  assert.doesNotMatch(source, /renderNav\\(\\) \\{\\s*this\\.nav\\.replaceChildren\\(\\)/);
+  for (const fragment of [
+    "this.navButtons = new Map()",
+    "surfaceIsInUse(surface = this.content)",
+    "queueBackgroundRefresh()",
+    "this.pendingBackgroundRefresh = true",
+    "this.nav.insertBefore(item, current)",
+  ]) assert.ok(source.includes(fragment), "missing Social refresh behavior: " + fragment);
+  const navStart = source.indexOf("  renderNav() {");
+  const navEnd = source.indexOf("\n  ", navStart + 5);
+  assert.ok(navStart >= 0);
+  const nav = source.slice(navStart, navEnd);
+  assert.ok(nav.includes("this.nav.insertBefore(item, current)"));
+  assert.equal(nav.includes("this.nav.replaceChildren()"), false);
 });

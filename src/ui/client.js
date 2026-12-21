@@ -1271,6 +1271,35 @@ function createResidentListItem(resident) {
     };
 }
 
+function updateResidentWorkRunButtonState(entry, resident) {
+    if (!entry?.workRunControls) return;
+    const busy = workRunControlInFlight.has(resident.id);
+    const lifecycle = residentLifecycleStates.get(resident.id) || {};
+    const residentPaused = lifecycle.owner_paused === true || lifecycle.system_paused === true;
+    const runs = Array.isArray(residentWorkRunStates.get(resident.id)?.runs)
+        ? residentWorkRunStates.get(resident.id).runs : [];
+    for (const button of entry.workRunControls.querySelectorAll("button[data-resident-work-run-action]")) {
+        const run = runs.find(item => item.id === button.dataset.residentWorkRunId);
+        const action = button.dataset.residentWorkRunAction;
+        const allowed = action === "inspect"
+            ? Boolean(run) && residentWorkRunInspectionStates.get(residentWorkRunInspectionKey(resident.id, run.id))?.loading !== true
+            : action === "pause" ? ["queued", "running"].includes(run?.status)
+            : action === "resume" ? run?.status === "paused"
+            : action === "cancel" ? ["queued", "running", "paused"].includes(run?.status)
+            : action === "clear" ? ["completed", "failed", "cancelled", "expired"].includes(run?.status)
+            : action === "interject" ? ["queued", "running", "paused"].includes(run?.status)
+            : action === "recovery" ? run?.status === "blocked_uncertain" && residentPaused
+            : false;
+        button.disabled = busy || !allowed;
+        if (action === "recovery") {
+            const title = button.dataset.residentPauseTitle || "";
+            button.title = residentPaused
+                ? title
+                : "Pause the resident or wait for a House safety hold before reviewing this structural recovery hold.";
+        }
+    }
+}
+
 function updateResidentListItemNow(resident) {
     if (!resident?.id) return null;
     let entry = residentListItemCache.get(resident.id);
@@ -1362,6 +1391,7 @@ function updateResidentListItem(resident) {
         renderResidentList();
         return residentListItemCache.get(resident.id) || null;
     }
+    updateResidentWorkRunButtonState(existing, resident);
     updateHouseUiSurface(existing.item, () => {
         const latest = residents.find(item => item.id === resident.id) || resident;
         updateResidentListItemNow(latest);
@@ -1414,6 +1444,10 @@ function renderResidentListNow() {
 
 function renderResidentList() {
     if (!residentList) return;
+    for (const resident of residents) {
+        const entry = residentListItemCache.get(resident.id);
+        if (entry) updateResidentWorkRunButtonState(entry, resident);
+    }
     return updateHouseUiSurface(residentList, renderResidentListNow);
 }
 
@@ -1787,6 +1821,8 @@ function appendResidentWorkRunControls(residentItem, resident) {
         const inspection = residentWorkRunInspectionStates.get(residentWorkRunInspectionKey(resident.id, run.id));
         const inspect = document.createElement("button");
         inspect.type = "button";
+        inspect.dataset.residentWorkRunAction = "inspect";
+        inspect.dataset.residentWorkRunId = run.id;
         inspect.textContent = inspection?.data ? "Hide details" : inspection?.loading ? "Inspecting…" : inspection?.error ? "Retry inspection" : "Inspect";
         inspect.title = "Inspect the durable run record, latest checkpoint, linked work items, interjections, and recovery reviews.";
         inspect.disabled = busy || inspection?.loading === true;
@@ -1804,6 +1840,8 @@ function appendResidentWorkRunControls(residentItem, resident) {
         const addAction = (action, label, title) => {
             const button = document.createElement("button");
             button.type = "button";
+            button.dataset.residentWorkRunAction = action;
+            button.dataset.residentWorkRunId = run.id;
             button.textContent = label;
             button.title = title;
             button.disabled = busy || archived;
@@ -1818,6 +1856,8 @@ function appendResidentWorkRunControls(residentItem, resident) {
             if (["queued", "running", "paused"].includes(run.status)) {
                 const interject = document.createElement("button");
                 interject.type = "button";
+                interject.dataset.residentWorkRunAction = "interject";
+                interject.dataset.residentWorkRunId = run.id;
                 interject.textContent = "Interject";
                 interject.title = run.status === "paused"
                     ? "Queue guidance for the next slice after this run is resumed."
@@ -1848,6 +1888,9 @@ function appendResidentWorkRunControls(residentItem, resident) {
                     const addRecoveryDecision = (decision, label, title) => {
                         const button = document.createElement("button");
                         button.type = "button";
+                        button.dataset.residentWorkRunAction = "recovery";
+                        button.dataset.residentWorkRunId = run.id;
+                        button.dataset.residentPauseTitle = title;
                         button.textContent = label;
                         button.title = residentPaused ? title : "Pause the resident or wait for a House safety hold before reviewing this structural recovery hold.";
                         button.disabled = busy || !residentPaused;

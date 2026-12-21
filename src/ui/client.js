@@ -984,6 +984,8 @@ async function openNewGroupConversation() {
 }
 
 let residentSelectionRevision = 0;
+let conversationHistoryRevision = 0;
+let conversationHistoryLoadInFlight = false;
 // Loading and sending are tracked per resident. A slow selection/history request
 // for one resident must not leave another resident's composer globally disabled.
 const loadingResidentCounts = new Map();
@@ -1542,26 +1544,41 @@ function residentLifecycleTitle(state) {
     return details.join("\n") || "No additional lifecycle details.";
 }
 
+let residentLifecycleRefreshInFlight = false;
+let residentLifecycleRefreshRequested = false;
+
 async function refreshResidentLifecycles() {
-    const current = [...residents];
-    await Promise.allSettled(current.map(async resident => {
-        const response = await apiFetch(`${API_BASE_URL}/residents/${encodeURIComponent(resident.id)}/lifecycle`, { cache: "no-store" });
-        const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.error || "Lifecycle unavailable");
-        const previous = residentLifecycleStates.get(resident.id) || {};
-        const next = { ...previous, ...result.data };
-        if ((result.data.scheduler?.inference_active || 0) > 0) {
-            next.live_turn_status = previous.live_turn_status || "thinking";
-        } else {
-            delete next.live_turn_status;
-        }
-        residentLifecycleStates.set(resident.id, next);
-        try { await refreshResidentWorkRecovery(resident.id); }
-        catch (error) { console.warn("Resident work recovery unavailable:", error.message); }
-        try { await refreshResidentWorkRuns(resident.id); }
-        catch (error) { console.warn("Resident long-running work unavailable:", error.message); }
-    }));
-    renderResidentList();
+    if (residentLifecycleRefreshInFlight) {
+        residentLifecycleRefreshRequested = true;
+        return;
+    }
+    residentLifecycleRefreshInFlight = true;
+    try {
+        do {
+            residentLifecycleRefreshRequested = false;
+            const current = [...residents];
+            await Promise.allSettled(current.map(async resident => {
+                const response = await apiFetch(`${API_BASE_URL}/residents/${encodeURIComponent(resident.id)}/lifecycle`, { cache: "no-store" });
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.error || "Lifecycle unavailable");
+                const previous = residentLifecycleStates.get(resident.id) || {};
+                const next = { ...previous, ...result.data };
+                if ((result.data.scheduler?.inference_active || 0) > 0) {
+                    next.live_turn_status = previous.live_turn_status || "thinking";
+                } else {
+                    delete next.live_turn_status;
+                }
+                residentLifecycleStates.set(resident.id, next);
+                try { await refreshResidentWorkRecovery(resident.id); }
+                catch (error) { console.warn("Resident work recovery unavailable:", error.message); }
+                try { await refreshResidentWorkRuns(resident.id); }
+                catch (error) { console.warn("Resident long-running work unavailable:", error.message); }
+            }));
+            renderResidentList();
+        } while (residentLifecycleRefreshRequested);
+    } finally {
+        residentLifecycleRefreshInFlight = false;
+    }
 }
 
 function appendResidentLifecycleControls(residentItem, resident) {
@@ -3053,6 +3070,8 @@ async function loadInferenceUsage(residentId = selectedResidentId) {
 async function selectResident(residentId) {
     setPaletteLibraryPopoverOpen(false);
     const revision = ++residentSelectionRevision;
+    conversationHistoryRevision += 1;
+    conversationHistoryLoadInFlight = false;
     const changingResident = selectedResidentId !== residentId;
     if (changingResident) applyResidentPalette(null);
     setHumanInteractionEngaged(false);
@@ -3072,6 +3091,7 @@ async function selectResident(residentId) {
     beginResidentLoad(residentId);
     updateSendButton();
     chatContainer.innerHTML = "";
+    showEmptyState("Loading resident conversations…");
     resetChatScrollFollow();
     renderResidentList();
     try {
@@ -3147,9 +3167,18 @@ async function loadConversations(residentId, revision = residentSelectionRevisio
  */
 async function loadConversationHistory(conversationId, revision = residentSelectionRevision) {
     if (revision !== residentSelectionRevision) return;
-    // Capture the resident associated with this selection. The history request
-    // is asynchronous, so do not rely on an undeclared/global residentId.
+    // A resident can have several threads. Resident selection alone is not a
+    // sufficient generation: a slower response for an older thread must never
+    // replace the contents of the thread selected most recently.
+    const historyRevision = ++conversationHistoryRevision;
     const residentId = selectedResidentId;
+    const isCurrentLoad = () => historyRevision === conversationHistoryRevision &&
+        revision === residentSelectionRevision &&
+        residentId === selectedResidentId &&
+        activeConversationId === conversationId;
+
+    if (conversationSyncInFlight) conversationSyncRequested = true;
+    conversationHistoryLoadInFlight = Boolean(conversationId);
     if (activeConversationId !== conversationId) setHumanInteractionEngaged(false);
     activeConversationId = conversationId;
     syncHumanInteractionTarget();
@@ -3160,9 +3189,11 @@ async function loadConversationHistory(conversationId, revision = residentSelect
 
     if (!conversationId) {
         showEmptyState("No conversation yet. Send a message to start one.");
+        conversationHistoryLoadInFlight = false;
         return;
     }
 
+    showEmptyState("Loading conversation…");
     try {
         const historyFetchStartedAt = performance.now();
         const response = await apiFetch(`${API_BASE_URL}/conversations/${conversationId}/state?limit=100`, { cache: "no-store" });
@@ -3171,7 +3202,7 @@ async function loadConversationHistory(conversationId, revision = residentSelect
         const historyParseStartedAt = performance.now();
         const result = await response.json();
         const historyParseMs = performance.now() - historyParseStartedAt;
-        if (revision !== residentSelectionRevision) return;
+        if (!isCurrentLoad()) return;
         const state = result.data || {};
         conversationParticipants = Array.isArray(state.participants) ? state.participants : [];
         renderConversationToolbar();
@@ -3203,9 +3234,17 @@ async function loadConversationHistory(conversationId, revision = residentSelect
             historyReadyMs: Math.round(performance.now() - historyFetchStartedAt),
         });
     } catch (error) {
-        if (revision !== residentSelectionRevision) return;
+        if (!isCurrentLoad()) return;
         console.error("Error loading messages:", error);
         showSystemMessage(`Error loading messages: ${error.message}`);
+    } finally {
+        if (historyRevision === conversationHistoryRevision) {
+            conversationHistoryLoadInFlight = false;
+            if (conversationSyncRequested && !document.hidden) {
+                conversationSyncRequested = false;
+                queueMicrotask(() => { void syncConversationState(); });
+            }
+        }
     }
 }
 
@@ -3215,23 +3254,31 @@ async function loadConversationHistory(conversationId, revision = residentSelect
  * of truth for both messages and shared resident activity.
  */
 async function syncConversationState() {
+    // History loads own the visible chat until their selected thread has
+    // finished loading. Queue canonical reconciliation rather than racing it.
+    if (document.hidden || !selectedResidentId || isResidentLoading(selectedResidentId)) return;
+    if (conversationHistoryLoadInFlight) {
+        conversationSyncRequested = true;
+        return;
+    }
     // Keep polling while a local send is in flight. This lets this window observe
     // turns initiated by another House client; canonical message IDs make the
     // concurrent snapshot reconciliation safe for our own optimistic send too.
-    if (document.hidden || !selectedResidentId || isResidentLoading(selectedResidentId)) return;
     if (conversationSyncInFlight) {
         conversationSyncRequested = true;
         return;
     }
     const residentId = selectedResidentId;
     const revision = residentSelectionRevision;
+    const historyRevision = conversationHistoryRevision;
     conversationSyncInFlight = true;
     try {
         if (currentAccessRole !== "user") await syncRuntimeRecovery(residentId);
         const conversationsResponse = await apiFetch(`${API_BASE_URL}/residents/${residentId}/conversations`);
         if (!conversationsResponse.ok) throw new Error(`Conversation discovery failed: ${conversationsResponse.status}`);
         const conversationsResult = await conversationsResponse.json();
-        if (revision !== residentSelectionRevision || residentId !== selectedResidentId) return;
+        if (revision !== residentSelectionRevision || residentId !== selectedResidentId ||
+            historyRevision !== conversationHistoryRevision || conversationHistoryLoadInFlight) return;
         conversations = conversationsResult.data || [];
         const activeConversation = conversations.find(item => item.id === activeConversationId) || null;
         const selectedConversation = activeConversation || conversations[0] || null;
@@ -3262,7 +3309,8 @@ async function syncConversationState() {
         if (!stateResponse.ok) throw new Error(`Conversation state refresh failed: ${stateResponse.status}`);
         const stateResult = await stateResponse.json();
         if (revision !== residentSelectionRevision || residentId !== selectedResidentId ||
-            activeConversationId !== selectedConversation.id) return;
+            activeConversationId !== selectedConversation.id ||
+            historyRevision !== conversationHistoryRevision || conversationHistoryLoadInFlight) return;
         const state = stateResult.data || {};
         conversationParticipants = Array.isArray(state.participants) ? state.participants : [];
         renderConversationToolbar();

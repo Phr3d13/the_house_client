@@ -173,18 +173,14 @@ test('inference usage history reconciles keyed rows and skips unchanged snapshot
 });
 
 
-test("standalone client distinguishes unavailable autonomy metadata from an explicit disabled setting", () => {
+test("standalone client distinguishes unavailable owner autonomy metadata from an explicit disabled setting", () => {
   const start = ui.indexOf("function updateResidentListItemNow(resident)");
   const end = ui.indexOf("function updateResidentListItem(resident)", start);
   const renderer = ui.slice(start, end);
   assert.ok(start >= 0 && end > start);
-  assert.match(renderer, /typeof resident\.autonomy\?\.enabled === "boolean"/);
-  assert.match(renderer, /entry\.autonomy\.hidden = false/);
-  assert.match(renderer, /const autonomyKnown = typeof resident\.autonomy\?\.enabled === "boolean"/);
-  assert.match(renderer, /setHouseUiText\(entry\.autonomy, "Autonomy: " \+ \(autonomyEnabled \? "Enabled" : "Disabled"\)\)/);
-  assert.match(renderer, /Autonomy: Unavailable/);
-  assert.match(renderer, /Autonomy: Unavailable/);
+  assert.match(renderer, /currentAccessRole !== "user" &&[\s\S]*typeof resident\.autonomy\?\.enabled === "boolean"/);
   assert.match(renderer, /Autonomy: Checking/);
+  assert.match(renderer, /Autonomy: Unavailable/);
   assert.match(ui, /async function refreshMissingResidentAutonomySettings\(\)/);
   assert.match(ui, /if \(currentAccessRole !== "owner"\) return;/);
   assert.match(ui, /\/residents\/\$\{encodeURIComponent\(resident\.id\)\}\/autonomy/);
@@ -192,19 +188,19 @@ test("standalone client distinguishes unavailable autonomy metadata from an expl
 });
 
 
-test("human-user resident cards show the safe autonomy state without exposing owner-only lifecycle or work controls", () => {
+test("human-user resident cards show lifecycle, autonomy, and pause state without owner-only controls", () => {
   const start = ui.indexOf("function updateResidentListItemNow(resident)");
   const end = ui.indexOf("function updateResidentListItem(resident)", start);
   const renderer = ui.slice(start, end);
   assert.ok(start >= 0 && end > start);
-  assert.match(renderer, /const autonomyKnown = typeof resident\.autonomy\?\.enabled === "boolean"/);
+  assert.match(renderer, /resident\.public_status\?\.status/);
+  assert.match(renderer, /resident\.public_status\?\.paused === true \? "Paused" : ""/);
+  assert.match(renderer, /typeof resident\.public_status\?\.autonomy_enabled === "boolean"/);
+  assert.match(renderer, /resident\.public_status\.autonomy_enabled/);
   assert.match(renderer, /setHouseUiText\(entry\.autonomy, "Autonomy: " \+ \(autonomyEnabled \? "Enabled" : "Disabled"\)\)/);
-  assert.match(renderer, /if \(currentAccessRole !== "user"\)/);
+  assert.match(renderer, /entry\.pause\.title = currentAccessRole === "user"/);
   assert.match(renderer, /entry\.lifecycleControls\.replaceChildren\(\)/);
   assert.match(renderer, /entry\.workRunControls\.replaceChildren\(\)/);
   assert.match(renderer, /entry\.workRecoveryControls\.replaceChildren\(\)/);
-  const accessBranch = renderer.slice(renderer.indexOf("const autonomyKnown"), renderer.indexOf('if (currentAccessRole !== "user")'));
-  assert.match(accessBranch, /currentAccessRole !== "user" && resident\.autonomy\.next_wake_at/);
-  assert.doesNotMatch(accessBranch, /resident\.autonomy\.(timeout_ms|last_error)/);
   assert.doesNotMatch(renderer, /Shared with you|resident-access-label/);
 });

@@ -181,8 +181,7 @@ test("standalone client distinguishes unavailable autonomy metadata from an expl
   assert.match(renderer, /typeof resident\.autonomy\?\.enabled === "boolean"/);
   assert.match(renderer, /entry\.autonomy\.hidden = false/);
   assert.match(renderer, /const autonomyKnown = typeof resident\.autonomy\?\.enabled === "boolean"/);
-  assert.match(renderer, /Autonomy: Enabled/);
-  assert.match(renderer, /Autonomy: Disabled/);
+  assert.match(renderer, /setHouseUiText\(entry\.autonomy, "Autonomy: " \+ \(autonomyEnabled \? "Enabled" : "Disabled"\)\)/);
   assert.match(renderer, /Autonomy: Unavailable/);
   assert.match(renderer, /Autonomy: Unavailable/);
   assert.match(renderer, /Autonomy: Checking/);
@@ -199,8 +198,7 @@ test("human-user resident cards show the safe autonomy state without exposing ow
   const renderer = ui.slice(start, end);
   assert.ok(start >= 0 && end > start);
   assert.match(renderer, /const autonomyKnown = typeof resident\.autonomy\?\.enabled === "boolean"/);
-  assert.match(renderer, /Autonomy: Enabled/);
-  assert.match(renderer, /Autonomy: Disabled/);
+  assert.match(renderer, /setHouseUiText\(entry\.autonomy, "Autonomy: " \+ \(autonomyEnabled \? "Enabled" : "Disabled"\)\)/);
   assert.match(renderer, /if \(currentAccessRole !== "user"\)/);
   assert.match(renderer, /entry\.lifecycleControls\.replaceChildren\(\)/);
   assert.match(renderer, /entry\.workRunControls\.replaceChildren\(\)/);

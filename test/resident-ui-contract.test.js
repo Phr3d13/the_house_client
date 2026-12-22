@@ -68,6 +68,44 @@ test("standalone resident cards show live activity with pause state separated", 
   assert.ok(ui.includes("function residentPauseLabel(state)"));
 });
 
+test("standalone resident sidebar respects House visibility and avoids duplicate lifecycle labels", () => {
+  const listStart = ui.indexOf("function renderResidentListNow()");
+  const listEnd = ui.indexOf("function renderResidentList()", listStart);
+  const listRenderer = ui.slice(listStart, listEnd);
+  assert.match(listRenderer, /currentAccessRole === "user" \|\| resident\.sidebar_visible !== false/);
+  assert.match(listRenderer, /visibleResidents\.forEach/);
+
+  const controlsStart = ui.indexOf("function appendResidentLifecycleControls(");
+  const controlsEnd = ui.indexOf("async function refreshResidentWorkRecovery(", controlsStart);
+  const controls = ui.slice(controlsStart, controlsEnd);
+  assert.doesNotMatch(controls, /summary\.className = "resident-status"/);
+  assert.match(ui, /if \(!state\) return "";/);
+});
+
+test("standalone provider uncertainty opens the House owner recovery workflow", () => {
+  const controlsStart = ui.indexOf("function updateTurnControls()");
+  const controlsEnd = ui.indexOf("function setResidentThinking(", controlsStart);
+  const controls = ui.slice(controlsStart, controlsEnd);
+  assert.match(controls, /Review required/);
+  assert.match(ui, /async function openStoppedTurnRecovery\(\)/);
+  const cancelStart = ui.indexOf("async function cancelActiveTurn()");
+  const cancelEnd = ui.indexOf("\n}", cancelStart) + 2;
+  assert.match(ui.slice(cancelStart, cancelEnd), /activeTurnId && activeTurnOutcomeUncertain/);
+
+  const streamStart = ui.indexOf('source.addEventListener("turn.uncertain"');
+  const streamEnd = ui.indexOf('for (const type of ["turn.completed"', streamStart);
+  const handler = ui.slice(streamStart, streamEnd);
+  assert.match(handler, /refreshResidentWorkRecovery\(payload\.resident_id\)/);
+  assert.match(handler, /refreshResidentLifecycles\(\)/);
+  assert.match(handler, /residentWorkRecoveryOpen\.add\(payload\.resident_id\)/);
+});
+
+test("standalone chat and work-run surfaces retain server-compatible layout styles", () => {
+  assert.match(html, /\.chat-container\s*\{[^}]*flex:\s*1 1 0;[^}]*overscroll-behavior:\s*contain;/);
+  assert.match(html, /\.resident-work-runs\s*\{\s*margin-top:\s*5px;/);
+  assert.match(html, /\.resident-work-run-actions\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;/);
+});
+
 test("standalone chat identifies owner interjections and labels live resident streams", () => {
   assert.ok(ui.includes('messageSource === "owner_interjection"'));
   assert.ok(ui.includes('originLabel.textContent = "Owner · Interjection"'));

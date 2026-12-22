@@ -1370,11 +1370,10 @@ function updateResidentListItemNow(resident) {
         ? (resident.public_status?.paused === true ? "Paused" : "")
         : residentPauseLabel(lifecycleState);
     entry.pause.hidden = !pauseLabel;
-    entry.pause.dataset.kind = currentAccessRole !== "user" &&
-        (lifecycleState?.system_paused === true ||
+    entry.pause.dataset.kind = lifecycleState?.system_paused === true ||
         ["provider_outcome_uncertain", "capability_outcome_uncertain"].includes(
             lifecycleState?.reason || lifecycleState?.system_pause_reason
-        )) ? "safety" : "owner";
+        ) ? "safety" : "owner";
     setHouseUiText(entry.pause, pauseLabel);
     entry.pause.title = currentAccessRole === "user"
         ? (pauseLabel ? "Resident is paused." : "")

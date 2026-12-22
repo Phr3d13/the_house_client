@@ -178,7 +178,7 @@ test("standalone client distinguishes unavailable owner autonomy metadata from a
   const end = ui.indexOf("function updateResidentListItem(resident)", start);
   const renderer = ui.slice(start, end);
   assert.ok(start >= 0 && end > start);
-  assert.match(renderer, /currentAccessRole !== "user" &&[\s\S]*typeof resident\.autonomy\?\.enabled === "boolean"/);
+  assert.match(renderer, /currentAccessRole === "user"\s*\?\s*typeof resident\.public_status\?\.autonomy_enabled === "boolean"\s*:\s*typeof resident\.autonomy\?\.enabled === "boolean"/);
   assert.match(renderer, /Autonomy: Checking/);
   assert.match(renderer, /Autonomy: Unavailable/);
   assert.match(ui, /async function refreshMissingResidentAutonomySettings\(\)/);

@@ -134,6 +134,8 @@ test('standalone client defers background UI replacement while a surface is in u
     'function houseUiSurfaceIsInUse(surface)',
     'surface.matches("[data-house-hover-lock]:hover")',
     'surface.querySelector("[data-house-hover-lock]:hover")',
+    'active.matches(',
+    "[contenteditable='true']",
     'function updateHouseUiSurface(surface, update)',
     'deferredHouseUiUpdates.set(surface, update)',
     'selection.anchorNode',

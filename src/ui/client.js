@@ -1375,8 +1375,15 @@ function updateResidentListItemNow(resident) {
 
     const autonomyKnown = currentAccessRole !== "user" &&
         typeof resident.autonomy?.enabled === "boolean";
-    entry.autonomy.hidden = currentAccessRole === "user";
-    if (autonomyKnown) {
+    entry.autonomy.hidden = false;
+    if (currentAccessRole === "user") {
+        // Human-user accounts receive only residents explicitly shared with
+        // them. Identify that access relationship without exposing owner-only
+        // autonomy or lifecycle details.
+        entry.autonomy.className = "resident-access-label";
+        setHouseUiText(entry.autonomy, "Shared with you");
+        entry.autonomy.title = "This resident has been shared with your House account.";
+    } else if (autonomyKnown) {
         const autonomyEnabled = resident.autonomy.enabled;
         const nextWake = resident.autonomy.next_wake_at
             ? formatHouseUiDateTime(resident.autonomy.next_wake_at) : null;
@@ -1385,16 +1392,13 @@ function updateResidentListItemNow(resident) {
         entry.autonomy.title = autonomyEnabled
             ? "Scheduled autonomy enabled" + (nextWake ? " · Next cycle: " + nextWake : "")
             : "Scheduled autonomy disabled";
-    } else if (currentAccessRole !== "user") {
+    } else {
         const loading = currentAccessRole === "owner" && resident.autonomyLoadState !== "unavailable";
         entry.autonomy.className = "resident-autonomy unavailable";
         setHouseUiText(entry.autonomy, loading ? "Autonomy: Checking…" : "Autonomy: Unavailable");
         entry.autonomy.title = loading
             ? "House autonomy settings are being checked."
             : "House did not return autonomy settings for this resident.";
-    } else {
-        setHouseUiText(entry.autonomy, "");
-        entry.autonomy.title = "";
     }
 
     if (currentAccessRole !== "user") {

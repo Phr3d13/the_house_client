@@ -179,11 +179,28 @@ test("standalone client distinguishes unavailable autonomy metadata from an expl
   const renderer = ui.slice(start, end);
   assert.ok(start >= 0 && end > start);
   assert.match(renderer, /typeof resident\.autonomy\?\.enabled === "boolean"/);
-  assert.match(renderer, /entry\.autonomy\.hidden = currentAccessRole === "user"/);
+  assert.match(renderer, /entry\.autonomy\.hidden = false/);
+  assert.match(renderer, /Shared with you/);
+  assert.match(renderer, /resident-access-label/);
   assert.match(renderer, /Autonomy: Unavailable/);
   assert.match(renderer, /Autonomy: Checking/);
   assert.match(ui, /async function refreshMissingResidentAutonomySettings\(\)/);
   assert.match(ui, /if \(currentAccessRole !== "owner"\) return;/);
   assert.match(ui, /\/residents\/\$\{encodeURIComponent\(resident\.id\)\}\/autonomy/);
   assert.match(html, /\.resident-autonomy\.unavailable/);
+});
+
+
+test("human-user resident cards show shared access without exposing owner-only lifecycle or autonomy state", () => {
+  const start = ui.indexOf("function updateResidentListItemNow(resident)");
+  const end = ui.indexOf("function updateResidentListItem(resident)", start);
+  const renderer = ui.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(renderer, /if \(currentAccessRole === "user"\)/);
+  assert.match(renderer, /Shared with you/);
+  assert.match(renderer, /resident-access-label/);
+  assert.match(renderer, /entry\.lifecycleControls\.replaceChildren\(\)/);
+  assert.match(renderer, /entry\.workRunControls\.replaceChildren\(\)/);
+  assert.match(renderer, /entry\.workRecoveryControls\.replaceChildren\(\)/);
+  assert.doesNotMatch(renderer, /resident\.autonomy\.enabled/);
 });

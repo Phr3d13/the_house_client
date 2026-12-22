@@ -127,7 +127,7 @@ test("standalone Social rejects stale view results and retries direct messages i
 });
 
 
-test("Social background refreshes retain navigation nodes and defer while content is in use", async () => {
+test("Social background refreshes retain navigation nodes without waiting for passive hover", async () => {
   const source = await read("src/ui/social-workspace.js");
   for (const fragment of [
     "this.navButtons = new Map()",
@@ -135,7 +135,11 @@ test("Social background refreshes retain navigation nodes and defer while conten
     "queueBackgroundRefresh()",
     "this.pendingBackgroundRefresh = true",
     "this.nav.insertBefore(item, current)",
+    'surface.matches("[data-house-hover-lock]:hover")',
+    'active.matches(',
+    "[contenteditable='true']",
   ]) assert.ok(source.includes(fragment), "missing Social refresh behavior: " + fragment);
+  assert.equal(source.includes('surface.matches(":hover") || surface.querySelector(":hover")'), false);
   const navStart = source.indexOf("  renderNav() {");
   const navEnd = source.indexOf("\n  async open(", navStart);
   assert.ok(navStart >= 0 && navEnd > navStart);

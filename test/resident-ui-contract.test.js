@@ -132,13 +132,17 @@ test("standalone private image attachments use authenticated loading and revoke 
 test('standalone client defers background UI replacement while a surface is in use', () => {
   for (const fragment of [
     'function houseUiSurfaceIsInUse(surface)',
-    'surface.matches(":hover")',
+    'surface.matches("[data-house-hover-lock]:hover")',
+    'surface.querySelector("[data-house-hover-lock]:hover")',
+    'active.matches(',
+    "[contenteditable='true']",
     'function updateHouseUiSurface(surface, update)',
     'deferredHouseUiUpdates.set(surface, update)',
     'selection.anchorNode',
     'document.addEventListener("selectionchange"',
     'function setHouseUiText(element, value)',
   ]) assert.ok(ui.includes(fragment), 'missing UI preservation behavior: ' + fragment);
+  assert.match(html, /id="paletteLibraryPopover"[^>]*data-house-hover-lock/);
 });
 
 test('resident sidebar refreshes reconcile stable cards and update only the affected live card', () => {

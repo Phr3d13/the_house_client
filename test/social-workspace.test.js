@@ -136,6 +136,8 @@ test("Social background refreshes retain navigation nodes without waiting for pa
     "this.pendingBackgroundRefresh = true",
     "this.nav.insertBefore(item, current)",
     'surface.matches("[data-house-hover-lock]:hover")',
+    'active.matches(',
+    "[contenteditable='true']",
   ]) assert.ok(source.includes(fragment), "missing Social refresh behavior: " + fragment);
   assert.equal(source.includes('surface.matches(":hover") || surface.querySelector(":hover")'), false);
   const navStart = source.indexOf("  renderNav() {");

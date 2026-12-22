@@ -204,3 +204,15 @@ test("human-user resident cards show lifecycle, autonomy, and pause state withou
   assert.match(renderer, /entry\.workRecoveryControls\.replaceChildren\(\)/);
   assert.doesNotMatch(renderer, /Shared with you|resident-access-label/);
 });
+
+test('owner resident cards expose a wake action for current and legacy resident-chosen rest', () => {
+  const start = ui.indexOf('function appendResidentLifecycleControls(');
+  const end = ui.indexOf('async function refreshResidentWorkRecovery', start);
+  const controls = ui.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(controls, /state\?\.mode === "asleep"/);
+  assert.match(controls, /state\?\.rest_kind === "resident_choice" \|\| state\?\.reason === "resident_rest"/);
+  assert.match(controls, /addButton\("wake", "Wake"/);
+  assert.match(controls, /Explicitly wake the resident and end their open-ended rest choice/);
+});
+

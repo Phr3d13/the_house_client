@@ -1359,24 +1359,35 @@ function updateResidentListItemNow(resident) {
         ? "Deactivated"
         : resident.status && resident.status !== "active"
             ? String(resident.status)
-            : residentLifecycleLabel(lifecycleState);
+            : currentAccessRole === "user"
+                ? (resident.public_status?.status || "Status unavailable")
+                : residentLifecycleLabel(lifecycleState);
     setHouseUiText(entry.status, currentStatus || "Status unavailable");
     entry.status.title = residentLifecycleTitle(lifecycleState);
     entry.status.hidden = !currentStatus;
 
-    const pauseLabel = residentPauseLabel(lifecycleState);
+    const pauseLabel = currentAccessRole === "user"
+        ? (resident.public_status?.paused === true ? "Paused" : "")
+        : residentPauseLabel(lifecycleState);
     entry.pause.hidden = !pauseLabel;
-    entry.pause.dataset.kind = lifecycleState?.system_paused === true ||
+    entry.pause.dataset.kind = currentAccessRole !== "user" &&
+        (lifecycleState?.system_paused === true ||
         ["provider_outcome_uncertain", "capability_outcome_uncertain"].includes(
             lifecycleState?.reason || lifecycleState?.system_pause_reason
-        ) ? "safety" : "owner";
+        )) ? "safety" : "owner";
     setHouseUiText(entry.pause, pauseLabel);
-    entry.pause.title = residentLifecycleTitle(lifecycleState);
+    entry.pause.title = currentAccessRole === "user"
+        ? (pauseLabel ? "Resident is paused." : "")
+        : residentLifecycleTitle(lifecycleState);
 
-    const autonomyKnown = typeof resident.autonomy?.enabled === "boolean";
+    const autonomyKnown = currentAccessRole === "user"
+        ? typeof resident.public_status?.autonomy_enabled === "boolean"
+        : typeof resident.autonomy?.enabled === "boolean";
     entry.autonomy.hidden = false;
     if (autonomyKnown) {
-        const autonomyEnabled = resident.autonomy.enabled;
+        const autonomyEnabled = currentAccessRole === "user"
+            ? resident.public_status.autonomy_enabled
+            : resident.autonomy.enabled;
         const nextWake = currentAccessRole !== "user" && resident.autonomy.next_wake_at
             ? formatHouseUiDateTime(resident.autonomy.next_wake_at) : null;
         entry.autonomy.className = "resident-autonomy " + (autonomyEnabled ? "enabled" : "disabled");
@@ -1394,7 +1405,7 @@ function updateResidentListItemNow(resident) {
     } else {
         entry.autonomy.className = "resident-autonomy unavailable";
         setHouseUiText(entry.autonomy, "Autonomy: Unavailable");
-        entry.autonomy.title = "House did not return the read-only autonomy status for this shared resident.";
+        entry.autonomy.title = "House did not return public autonomy status for this shared resident.";
     }
 
     if (currentAccessRole !== "user") {

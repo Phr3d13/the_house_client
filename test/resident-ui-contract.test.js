@@ -202,5 +202,9 @@ test("human-user resident cards show shared access without exposing owner-only l
   assert.match(renderer, /entry\.lifecycleControls\.replaceChildren\(\)/);
   assert.match(renderer, /entry\.workRunControls\.replaceChildren\(\)/);
   assert.match(renderer, /entry\.workRecoveryControls\.replaceChildren\(\)/);
-  assert.doesNotMatch(renderer, /resident\.autonomy\.enabled/);
+  const userBranchStart = renderer.indexOf('if (currentAccessRole === "user")');
+  const userBranchEnd = renderer.indexOf("} else if (autonomyKnown)", userBranchStart);
+  const userBranch = renderer.slice(userBranchStart, userBranchEnd);
+  assert.ok(userBranchStart >= 0 && userBranchEnd > userBranchStart);
+  assert.doesNotMatch(userBranch, /resident\.autonomy|lifecycleState\.(owner_paused|system_paused)/);
 });

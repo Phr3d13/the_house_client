@@ -46,6 +46,7 @@ test('standalone client exposes preview, restore, favorites, duplicates, and edi
 
 
 test('standalone resident lifecycle distinguishes owner pauses from House safety holds', () => {
+  assert.match(ui, /deferred_provider_lane: "Waiting for provider\/model lane recovery"/);
   assert.match(ui, /function describeSystemPauseReason/);
   assert.match(ui, /ownerPaused && systemPaused/);
   assert.match(ui, /Paused by owner/);

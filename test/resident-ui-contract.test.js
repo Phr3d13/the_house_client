@@ -142,6 +142,7 @@ test('standalone client defers background UI replacement while a surface is in u
     'document.addEventListener("selectionchange"',
     'function setHouseUiText(element, value)',
   ]) assert.ok(ui.includes(fragment), 'missing UI preservation behavior: ' + fragment);
+  assert.match(html, /id="paletteLibraryPopover"[^>]*data-house-hover-lock/);
 });
 
 test('resident sidebar refreshes reconcile stable cards and update only the affected live card', () => {

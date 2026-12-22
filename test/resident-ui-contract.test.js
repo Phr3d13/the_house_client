@@ -180,8 +180,10 @@ test("standalone client distinguishes unavailable autonomy metadata from an expl
   assert.ok(start >= 0 && end > start);
   assert.match(renderer, /typeof resident\.autonomy\?\.enabled === "boolean"/);
   assert.match(renderer, /entry\.autonomy\.hidden = false/);
-  assert.match(renderer, /Shared with you/);
-  assert.match(renderer, /resident-access-label/);
+  assert.match(renderer, /const autonomyKnown = typeof resident\.autonomy\?\.enabled === "boolean"/);
+  assert.match(renderer, /Autonomy: Enabled/);
+  assert.match(renderer, /Autonomy: Disabled/);
+  assert.match(renderer, /Autonomy: Unavailable/);
   assert.match(renderer, /Autonomy: Unavailable/);
   assert.match(renderer, /Autonomy: Checking/);
   assert.match(ui, /async function refreshMissingResidentAutonomySettings\(\)/);
@@ -191,20 +193,19 @@ test("standalone client distinguishes unavailable autonomy metadata from an expl
 });
 
 
-test("human-user resident cards show shared access without exposing owner-only lifecycle or autonomy state", () => {
+test("human-user resident cards show the safe autonomy state without exposing owner-only lifecycle or work controls", () => {
   const start = ui.indexOf("function updateResidentListItemNow(resident)");
   const end = ui.indexOf("function updateResidentListItem(resident)", start);
   const renderer = ui.slice(start, end);
   assert.ok(start >= 0 && end > start);
-  assert.match(renderer, /if \(currentAccessRole === "user"\)/);
-  assert.match(renderer, /Shared with you/);
-  assert.match(renderer, /resident-access-label/);
-  assert.match(renderer, /entry\.lifecycleControls\.replaceChildren\(\)/);
-  assert.match(renderer, /entry\.workRunControls\.replaceChildren\(\)/);
-  assert.match(renderer, /entry\.workRecoveryControls\.replaceChildren\(\)/);
-  const userBranchStart = renderer.indexOf('if (currentAccessRole === "user")');
-  const userBranchEnd = renderer.indexOf("} else if (autonomyKnown)", userBranchStart);
-  const userBranch = renderer.slice(userBranchStart, userBranchEnd);
-  assert.ok(userBranchStart >= 0 && userBranchEnd > userBranchStart);
-  assert.doesNotMatch(userBranch, /resident\.autonomy|lifecycleState\.(owner_paused|system_paused)/);
+  assert.match(renderer, /const autonomyKnown = typeof resident\\.autonomy\\?\\.enabled === "boolean"/);
+  assert.match(renderer, /Autonomy: Enabled/);
+  assert.match(renderer, /Autonomy: Disabled/);
+  assert.match(renderer, /if \\(currentAccessRole !== "user"\\)/);
+  assert.match(renderer, /entry\\.lifecycleControls\\.replaceChildren\\(\\)/);
+  assert.match(renderer, /entry\\.workRunControls\\.replaceChildren\\(\\)/);
+  assert.match(renderer, /entry\\.workRecoveryControls\\.replaceChildren\\(\\)/);
+  const accessBranch = renderer.slice(renderer.indexOf("const autonomyKnown"), renderer.indexOf("if (currentAccessRole !== \"user\")"));
+  assert.doesNotMatch(accessBranch, /resident\\.autonomy\\.(timeout_ms|last_error|next_wake_at)/);
+  assert.doesNotMatch(renderer, /Shared with you|resident-access-label/);
 });

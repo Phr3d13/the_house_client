@@ -132,7 +132,8 @@ test("standalone private image attachments use authenticated loading and revoke 
 test('standalone client defers background UI replacement while a surface is in use', () => {
   for (const fragment of [
     'function houseUiSurfaceIsInUse(surface)',
-    'surface.matches(":hover")',
+    'surface.matches("[data-house-hover-lock]:hover")',
+    'surface.querySelector("[data-house-hover-lock]:hover")',
     'function updateHouseUiSurface(surface, update)',
     'deferredHouseUiUpdates.set(surface, update)',
     'selection.anchorNode',

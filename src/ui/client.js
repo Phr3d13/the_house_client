@@ -1428,11 +1428,28 @@ function renderResidentListNow() {
         return;
     }
 
-    const wanted = new Set(residents.map(resident => resident.id));
+    const visibleResidents = residents.filter(resident =>
+        currentAccessRole === "user" || resident.sidebar_visible !== false
+    );
+    if (visibleResidents.length === 0) {
+        for (const entry of residentListItemCache.values()) entry.item.remove();
+        residentListItemCache.clear();
+        let emptyState = residentList.querySelector(".resident-empty-state");
+        if (!emptyState) {
+            emptyState = document.createElement("div");
+            emptyState.className = "resident-empty-state";
+        }
+        setHouseUiText(emptyState,
+            "No residents are visible in this sidebar. Ask an owner to make a resident visible.");
+        residentList.replaceChildren(emptyState);
+        return;
+    }
+
+    const wanted = new Set(visibleResidents.map(resident => resident.id));
     for (const child of [...residentList.children]) {
         if (!child.dataset?.residentId || !wanted.has(child.dataset.residentId)) child.remove();
     }
-    residents.forEach((resident, index) => {
+    visibleResidents.forEach((resident, index) => {
         const entry = updateResidentListItemNow(resident);
         const current = residentList.children[index] || null;
         if (current !== entry.item) residentList.insertBefore(entry.item, current);
@@ -1474,7 +1491,7 @@ function describeSystemPauseReason(reason) {
 }
 
 function residentLifecycleLabel(state) {
-    if (!state) return "Loading status…";
+    if (!state) return "";
     const liveLabels = {
         thinking: "Thinking",
         responding: "Responding",
@@ -1587,12 +1604,6 @@ function refreshResidentLifecycles() {
 
 function appendResidentLifecycleControls(residentItem, resident) {
     const state = residentLifecycleStates.get(resident.id) || null;
-    const summary = document.createElement("div");
-    summary.className = "resident-status";
-    summary.textContent = residentLifecycleLabel(state);
-    summary.title = residentLifecycleTitle(state);
-    residentItem.appendChild(summary);
-
     const controls = document.createElement("div");
     controls.style.cssText = "display:flex;gap:5px;flex-wrap:wrap;margin-top:5px";
     const addButton = (action, label, style) => {
@@ -3999,20 +4010,47 @@ function updateTurnControls() {
         const recoveryPending = !activeTurnId && ['busy', 'unknown', 'cancelling'].includes(runtimeRecoveryStatus);
         const recoveryCancelling = recoveryPending && runtimeRecoveryStatus === 'cancelling';
         const unresolvedTurn = Boolean(activeTurnId && activeTurnOutcomeUncertain);
+        const ownerReviewBlocked = unresolvedTurn && currentAccessRole === "user";
         stopBtn.hidden = !activeTurnId && !recoveryPending;
-        stopBtn.disabled = isCancellingTurn || recoveryCancelling || unresolvedTurn || (!activeTurnId && !recoveryPending);
+        stopBtn.disabled = isCancellingTurn || recoveryCancelling || ownerReviewBlocked || (!activeTurnId && !recoveryPending);
         stopBtn.textContent = unresolvedTurn
-            ? "Unresolved"
+            ? (ownerReviewBlocked ? "Owner review required" : "Review required")
             : (recoveryCancelling
                 ? "Cancelling…"
                 : (isCancellingTurn ? (recoveryPending ? "Checking…" : "Stopping…") : (recoveryPending ? "Cancel prior run" : "Stop")));
         stopBtn.title = unresolvedTurn
-            ? "The House turn is still unresolved, but runtime cancellation was not confirmed. Do not resend the message; refresh/check the runtime before retrying."
+            ? (ownerReviewBlocked
+                ? "The provider did not confirm cancellation. New prompts remain blocked until a House owner reviews the provider outcome."
+                : "House has closed the local turn, but the provider did not confirm that generation stopped. Select to pause the resident and open its Recovery panel; do not send another prompt until the provider outcome is reviewed.")
             : (recoveryCancelling
                 ? "A runtime recovery cancellation is already in progress."
                 : (recoveryPending
                     ? "Checks whether the previous runtime operation is still active and, if so, requests cancellation. It may finish on its own."
                     : "Stop the active House conversation turn."));
+    }
+}
+
+async function openStoppedTurnRecovery() {
+    const residentId = selectedResidentId;
+    if (!residentId || currentAccessRole === "user") return;
+    try {
+        const lifecycle = residentLifecycleStates.get(residentId) || {};
+        const residentPaused = lifecycle.owner_paused === true || lifecycle.system_paused === true;
+        if (!residentPaused) {
+            const confirmed = window.confirm(
+                "House has stopped processing the local turn, but the provider did not confirm that generation stopped. Apply an owner pause and open the provider recovery review? New prompts remain blocked until the outcome is resolved.",
+            );
+            if (!confirmed) return;
+            await controlResidentLifecycle(residentId, "pause");
+        }
+        await refreshResidentWorkRecovery(residentId);
+        residentWorkRecoveryOpen.add(residentId);
+        renderResidentList();
+        showSystemMessage(
+            "The resident is held by House. Review the provider operation in the Recovery panel on the resident card. Do not send another prompt until the provider outcome has been reconciled.",
+        );
+    } catch (error) {
+        showSystemMessage(`Could not open provider recovery: ${error.message}`);
     }
 }
 
@@ -4431,6 +4469,10 @@ async function sendMessage() {
 
 async function cancelActiveTurn() {
     if (isCancellingTurn) return;
+    if (activeTurnId && activeTurnOutcomeUncertain) {
+        await openStoppedTurnRecovery();
+        return;
+    }
     const recovering = !activeTurnId && ['busy', 'unknown'].includes(runtimeRecoveryStatus);
     if (recovering) {
         const residentId = selectedResidentId;
@@ -5281,6 +5323,15 @@ function connectHouseEventStream() {
         setResidentThinking(false);
         updateTurnControls();
         void syncConversationState();
+        if (currentAccessRole !== "user") {
+            void Promise.all([
+                refreshResidentWorkRecovery(payload.resident_id),
+                refreshResidentLifecycles(),
+            ]).then(() => {
+                residentWorkRecoveryOpen.add(payload.resident_id);
+                renderResidentList();
+            }).catch(error => console.warn("Provider recovery refresh failed:", error.message));
+        }
     });
 
     for (const type of ["turn.completed", "turn.failed", "turn.cancelled"]) {

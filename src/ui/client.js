@@ -1373,32 +1373,28 @@ function updateResidentListItemNow(resident) {
     setHouseUiText(entry.pause, pauseLabel);
     entry.pause.title = residentLifecycleTitle(lifecycleState);
 
-    const autonomyKnown = currentAccessRole !== "user" &&
-        typeof resident.autonomy?.enabled === "boolean";
+    const autonomyKnown = typeof resident.autonomy?.enabled === "boolean";
     entry.autonomy.hidden = false;
-    if (currentAccessRole === "user") {
-        // Human-user accounts receive only residents explicitly shared with
-        // them. Identify that access relationship without exposing owner-only
-        // autonomy or lifecycle details.
-        entry.autonomy.className = "resident-access-label";
-        setHouseUiText(entry.autonomy, "Shared with you");
-        entry.autonomy.title = "This resident has been shared with your House account.";
-    } else if (autonomyKnown) {
+    if (autonomyKnown) {
         const autonomyEnabled = resident.autonomy.enabled;
-        const nextWake = resident.autonomy.next_wake_at
+        const nextWake = currentAccessRole !== "user" && resident.autonomy.next_wake_at
             ? formatHouseUiDateTime(resident.autonomy.next_wake_at) : null;
         entry.autonomy.className = "resident-autonomy " + (autonomyEnabled ? "enabled" : "disabled");
         setHouseUiText(entry.autonomy, "Autonomy: " + (autonomyEnabled ? "Enabled" : "Disabled"));
         entry.autonomy.title = autonomyEnabled
             ? "Scheduled autonomy enabled" + (nextWake ? " · Next cycle: " + nextWake : "")
             : "Scheduled autonomy disabled";
-    } else {
+    } else if (currentAccessRole !== "user") {
         const loading = currentAccessRole === "owner" && resident.autonomyLoadState !== "unavailable";
         entry.autonomy.className = "resident-autonomy unavailable";
         setHouseUiText(entry.autonomy, loading ? "Autonomy: Checking…" : "Autonomy: Unavailable");
         entry.autonomy.title = loading
             ? "House autonomy settings are being checked."
             : "House did not return autonomy settings for this resident.";
+    } else {
+        entry.autonomy.className = "resident-autonomy unavailable";
+        setHouseUiText(entry.autonomy, "Autonomy: Unavailable");
+        entry.autonomy.title = "House did not return the read-only autonomy status for this shared resident.";
     }
 
     if (currentAccessRole !== "user") {

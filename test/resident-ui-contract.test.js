@@ -204,6 +204,7 @@ test("human-user resident cards show the safe autonomy state without exposing ow
   assert.match(renderer, /entry\.workRunControls\.replaceChildren\(\)/);
   assert.match(renderer, /entry\.workRecoveryControls\.replaceChildren\(\)/);
   const accessBranch = renderer.slice(renderer.indexOf("const autonomyKnown"), renderer.indexOf('if (currentAccessRole !== "user")'));
-  assert.doesNotMatch(accessBranch, /resident\.autonomy\.(timeout_ms|last_error|next_wake_at)/);
+  assert.match(accessBranch, /currentAccessRole !== "user" && resident\.autonomy\.next_wake_at/);
+  assert.doesNotMatch(accessBranch, /resident\.autonomy\.(timeout_ms|last_error)/);
   assert.doesNotMatch(renderer, /Shared with you|resident-access-label/);
 });

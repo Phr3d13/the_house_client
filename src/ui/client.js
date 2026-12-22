@@ -1153,19 +1153,19 @@ const interjectBtn = document.getElementById("interjectBtn");
 
 let residentsRefreshInFlight = false;
 let residentFetchError = null;
-const residentAutonomyRefreshAttempted = new Set();
+const residentAutonomyRefreshInFlight = new Set();
 
 async function refreshMissingResidentAutonomySettings() {
     if (currentAccessRole !== "owner") return;
     const missingResidents = residents.filter(resident =>
         resident?.id &&
         typeof resident.autonomy?.enabled !== "boolean" &&
-        !residentAutonomyRefreshAttempted.has(resident.id)
+        !residentAutonomyRefreshInFlight.has(resident.id)
     );
     if (missingResidents.length === 0) return;
 
     for (const resident of missingResidents) {
-        residentAutonomyRefreshAttempted.add(resident.id);
+        residentAutonomyRefreshInFlight.add(resident.id);
         resident.autonomyLoadState = "loading";
     }
     renderResidentList();
@@ -1186,6 +1186,8 @@ async function refreshMissingResidentAutonomySettings() {
         } catch (error) {
             resident.autonomyLoadState = "unavailable";
             console.warn("Resident autonomy settings unavailable:", error.message);
+        } finally {
+            residentAutonomyRefreshInFlight.delete(resident.id);
         }
     }));
 

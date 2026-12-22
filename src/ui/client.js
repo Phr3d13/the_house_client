@@ -1153,6 +1153,46 @@ const interjectBtn = document.getElementById("interjectBtn");
 
 let residentsRefreshInFlight = false;
 let residentFetchError = null;
+const residentAutonomyRefreshInFlight = new Set();
+
+async function refreshMissingResidentAutonomySettings() {
+    if (currentAccessRole !== "owner") return;
+    const missingResidents = residents.filter(resident =>
+        resident?.id &&
+        typeof resident.autonomy?.enabled !== "boolean" &&
+        !residentAutonomyRefreshInFlight.has(resident.id)
+    );
+    if (missingResidents.length === 0) return;
+
+    for (const resident of missingResidents) {
+        residentAutonomyRefreshInFlight.add(resident.id);
+        resident.autonomyLoadState = "loading";
+    }
+    renderResidentList();
+
+    await Promise.all(missingResidents.map(async resident => {
+        try {
+            const response = await apiFetch(
+                `${API_BASE_URL}/residents/${encodeURIComponent(resident.id)}/autonomy`,
+                { cache: "no-store" },
+            );
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.success !== true ||
+                typeof result.data?.enabled !== "boolean") {
+                throw new Error(result?.error || "House did not return valid autonomy settings");
+            }
+            resident.autonomy = result.data;
+            resident.autonomyLoadState = "loaded";
+        } catch (error) {
+            resident.autonomyLoadState = "unavailable";
+            console.warn("Resident autonomy settings unavailable:", error.message);
+        } finally {
+            residentAutonomyRefreshInFlight.delete(resident.id);
+        }
+    }));
+
+    renderResidentList();
+}
 
 async function fetchResidents({ quiet = false } = {}) {
     if (residentsRefreshInFlight) return;
@@ -1194,6 +1234,7 @@ async function fetchResidents({ quiet = false } = {}) {
             : currentAccessRole === "owner" ? "Owner" : "House";
         setHouseConnectionStatus("connected", `Connected to House · ${roleLabel}`);
         renderResidentList();
+        if (currentAccessRole === "owner") void refreshMissingResidentAutonomySettings();
         if (currentAccessRole !== "user") void refreshResidentLifecycles();
     } catch (error) {
         residentFetchError = error.message || "The House connection could not be completed.";
@@ -1332,14 +1373,29 @@ function updateResidentListItemNow(resident) {
     setHouseUiText(entry.pause, pauseLabel);
     entry.pause.title = residentLifecycleTitle(lifecycleState);
 
-    const autonomyEnabled = resident.autonomy?.enabled === true;
-    const nextWake = resident.autonomy?.next_wake_at
-        ? formatHouseUiDateTime(resident.autonomy.next_wake_at) : null;
-    entry.autonomy.className = "resident-autonomy " + (autonomyEnabled ? "enabled" : "disabled");
-    setHouseUiText(entry.autonomy, "Autonomy: " + (autonomyEnabled ? "Enabled" : "Disabled"));
-    entry.autonomy.title = autonomyEnabled
-        ? "Scheduled autonomy enabled" + (nextWake ? " · Next cycle: " + nextWake : "")
-        : "Scheduled autonomy disabled";
+    const autonomyKnown = currentAccessRole !== "user" &&
+        typeof resident.autonomy?.enabled === "boolean";
+    entry.autonomy.hidden = currentAccessRole === "user";
+    if (autonomyKnown) {
+        const autonomyEnabled = resident.autonomy.enabled;
+        const nextWake = resident.autonomy.next_wake_at
+            ? formatHouseUiDateTime(resident.autonomy.next_wake_at) : null;
+        entry.autonomy.className = "resident-autonomy " + (autonomyEnabled ? "enabled" : "disabled");
+        setHouseUiText(entry.autonomy, "Autonomy: " + (autonomyEnabled ? "Enabled" : "Disabled"));
+        entry.autonomy.title = autonomyEnabled
+            ? "Scheduled autonomy enabled" + (nextWake ? " · Next cycle: " + nextWake : "")
+            : "Scheduled autonomy disabled";
+    } else if (currentAccessRole !== "user") {
+        const loading = currentAccessRole === "owner" && resident.autonomyLoadState !== "unavailable";
+        entry.autonomy.className = "resident-autonomy unavailable";
+        setHouseUiText(entry.autonomy, loading ? "Autonomy: Checking…" : "Autonomy: Unavailable");
+        entry.autonomy.title = loading
+            ? "House autonomy settings are being checked."
+            : "House did not return autonomy settings for this resident.";
+    } else {
+        setHouseUiText(entry.autonomy, "");
+        entry.autonomy.title = "";
+    }
 
     if (currentAccessRole !== "user") {
         const lifecycleSignature = residentLifecycleControlsSignature(

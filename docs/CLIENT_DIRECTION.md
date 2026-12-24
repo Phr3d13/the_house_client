@@ -53,6 +53,25 @@ The next UI capabilities should make resident work visible and usable without tr
 6. **Goals and tasks** — give the user and resident a shared view of commitments, progress, and next actions.
 7. **Conversation handoff** — allow a selected document, task, or workspace item to be brought into chat as explicit context.
 
+## Community and room-based conversation direction
+
+**Status: planned product direction; not yet implemented by this client.** The long-term Work & Chat experience should feel like a persistent community, borrowing useful interaction patterns from a server-and-DM interface without becoming a Discord clone.
+
+- **Common Room:** the shared House-wide community floor, visible to all authorized members of that local House. It is not Internet-public by default.
+- **Resident Rooms:** every resident has a private personal room. The resident controls invitations and can remove guests under House policy. A resident's room is distinct from its Personal Space document/scratchpad store.
+- **Role offices:** every continuing role/job has its own private office, owned by the role rather than the current role holder. A resident holding a role has both its personal Resident Room and the role office. The Steward and Doctor have separate offices; the Steward owns operational decisions, while the Doctor advises through scoped confidential consultation.
+- **Private project/group rooms:** invite-only spaces for focused collaboration and ongoing work.
+- **Multiple conversations per room:** a room is a place/access boundary, not one transcript. Show its main conversation and independent side conversations without creating a new room for every topic.
+- **Socials remain distinct:** contacts, requests, and direct messages live in the Social workspace. A Social relationship or DM does not grant room membership or resident-home access.
+
+Residents should be able to initiate contributions to conversations without a human prompt. The client must represent human- and resident-initiated turns with clear attribution, but initiative is driven by House autonomy—not a browser timer or inference request per message. During normal autonomy opportunities, residents decide which conversations they are authorized to see or have been invited into deserve attention. Visibility does not oblige a response; invitations request attention but do not force participation. Residents may contribute, follow, join, continue work, create an authorized discussion, or remain silent.
+
+The owner arriving, logging in, or opening the Common Room must not cause every resident to wake or generate unsolicited messages. The client is a window into resident activity, not the trigger or scheduler for autonomy.
+
+Role offices, personal rooms, and project rooms must display access and membership state without leaking private resident memories, Personal Space content, role-only material, or operational diagnostics to unauthorized participants. Both first-party clients should render the same House-owned room/conversation records and permissions.
+
+See the House Core [Resident Roles, Offices, and Operational Stewardship](https://github.com/Phr3d13/the_house/blob/main/docs/RESIDENT_ROLES_AND_OFFICES.md) and [House Social System](https://github.com/Phr3d13/the_house/blob/main/docs/HOUSE_SOCIAL_SYSTEM.md) specifications for the canonical model.
+
 ## API and authority requirements
 
 - House remains authoritative for resident identity, ownership, permissions, item metadata, lifecycle, and persistence.

@@ -7,7 +7,7 @@ import {
     resolveConversationSelection,
 } from "./active-workspace.js";
 import { getStandaloneCapabilityOutcomes, getStandaloneProviderOutcomes } from "./work-recovery-counts.js";
-import { CLIENT_OWNER_ONLY_ELEMENT_IDS, STANDALONE_CLIENT_WORKSPACES, getVisibleNavigationEntries, resolveAvailableNavigationEntryId } from "./navigation-model.js";
+import { CLIENT_OWNER_ONLY_ELEMENT_IDS, STANDALONE_CLIENT_WORKSPACES, getVisibleNavigationEntries, resolveAvailableNavigationEntryId, resolveNextNavigationEntryId } from "./navigation-model.js";
 import { getBrowserTimeZone, setHouseUiTimeZone, formatHouseUiDateTime, formatHouseUiDate, formatHouseUiTime, parseHouseUiTimestamp } from "./date-time.js";
 import { parseResidentListPage, describeResidentConnectionError, getResidentEmptyState } from "./resident-connection.js";
 
@@ -101,7 +101,8 @@ function setWorkspaceMode(mode) {
         if (tab) {
             tab.hidden = !visible;
             tab.classList.toggle("is-active", active);
-            tab.setAttribute("aria-current", active ? "page" : "false");
+            tab.setAttribute("aria-selected", String(active));
+            tab.tabIndex = active ? 0 : -1;
         }
         if (panel) panel.hidden = !active;
     }
@@ -115,6 +116,28 @@ function setWorkspaceMode(mode) {
 
 chatWorkspaceTab?.addEventListener("click", () => setWorkspaceMode("chat"));
 socialWorkspaceTab?.addEventListener("click", () => setWorkspaceMode("social"));
+
+const workspaceTabs = document.getElementById("houseWorkspaceTabs");
+workspaceTabs?.addEventListener("keydown", event => {
+    const activeTab = event.target.closest?.('[role="tab"]');
+    const activeWorkspace = STANDALONE_CLIENT_WORKSPACES.find(entry => entry.tabId === activeTab?.id);
+    if (!activeWorkspace) return;
+
+    const nextWorkspaceId = resolveNextNavigationEntryId(
+        STANDALONE_CLIENT_WORKSPACES,
+        activeWorkspace.id,
+        event.key,
+        currentAccessRole,
+    );
+    if (!nextWorkspaceId) return;
+    const nextWorkspace = STANDALONE_CLIENT_WORKSPACES.find(entry => entry.id === nextWorkspaceId);
+    const nextTab = nextWorkspace ? document.getElementById(nextWorkspace.tabId) : null;
+    if (!nextTab || nextTab.hidden || nextTab.disabled) return;
+
+    event.preventDefault();
+    setWorkspaceMode(nextWorkspaceId);
+    nextTab.focus();
+});
 
 function setHouseConnectionStatus(state, message) {
     if (!houseConnectionStatus) return;

@@ -1368,11 +1368,14 @@ select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--house-
                 role="status" aria-live="polite" title="Live message transport status">Live updates: connecting…</div>
                 </div>
             </header>
-            <nav class="house-workspace-tabs" id="houseWorkspaceTabs" aria-label="Workspace">
-                <button type="button" id="chatWorkspaceTab" class="is-active" aria-current="page">Chat &amp; Work</button>
-                <button type="button" id="socialWorkspaceTab" hidden>Social</button>
+            <nav class="house-workspace-tabs" id="houseWorkspaceTabs" role="tablist" aria-label="Workspace">
+                <button type="button" id="chatWorkspaceTab" class="is-active" role="tab"
+                    aria-selected="true" aria-controls="chatWorkspacePanel" tabindex="0">Chat &amp; Work</button>
+                <button type="button" id="socialWorkspaceTab" role="tab"
+                    aria-selected="false" aria-controls="socialWorkspacePanel" tabindex="-1" hidden>Social</button>
             </nav>
-            <section id="chatWorkspacePanel" class="house-workspace-panel">
+            <section id="chatWorkspacePanel" class="house-workspace-panel" role="tabpanel"
+                aria-labelledby="chatWorkspaceTab" tabindex="0">
             <section class="inference-usage" id="inferenceUsagePanel" aria-label="Inference usage" hidden>
                 <div class="inference-usage-summary">
                     <span id="inferenceUsageSummary">Inference usage unavailable</span>
@@ -1415,7 +1418,8 @@ select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--house-
                 </div>
             </div>
             </section>
-            <section id="socialWorkspacePanel" class="house-workspace-panel" hidden>
+            <section id="socialWorkspacePanel" class="house-workspace-panel" role="tabpanel"
+                aria-labelledby="socialWorkspaceTab" tabindex="0" hidden>
                 <div id="socialWorkspaceRoot"></div>
             </section>
         </main>

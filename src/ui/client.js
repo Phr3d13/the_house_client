@@ -7,6 +7,7 @@ import {
     resolveConversationSelection,
 } from "./active-workspace.js";
 import { getStandaloneCapabilityOutcomes, getStandaloneProviderOutcomes } from "./work-recovery-counts.js";
+import { CLIENT_OWNER_ONLY_ELEMENT_IDS, STANDALONE_CLIENT_WORKSPACES, getVisibleNavigationEntries, resolveAvailableNavigationEntryId } from "./navigation-model.js";
 import { getBrowserTimeZone, setHouseUiTimeZone, formatHouseUiDateTime, formatHouseUiDate, formatHouseUiTime, parseHouseUiTimestamp } from "./date-time.js";
 import { parseResidentListPage, describeResidentConnectionError, getResidentEmptyState } from "./resident-connection.js";
 
@@ -86,13 +87,24 @@ const chatWorkspaceTab = document.getElementById("chatWorkspaceTab");
 const socialWorkspaceTab = document.getElementById("socialWorkspaceTab");
 
 function setWorkspaceMode(mode) {
-    const next = mode === "social" && currentAccessRole === "user" ? "social" : "chat";
-    chatWorkspacePanel.hidden = next !== "chat";
-    socialWorkspacePanel.hidden = next !== "social";
-    chatWorkspaceTab.classList.toggle("is-active", next === "chat");
-    socialWorkspaceTab.classList.toggle("is-active", next === "social");
-    chatWorkspaceTab.setAttribute("aria-current", next === "chat" ? "page" : "false");
-    socialWorkspaceTab.setAttribute("aria-current", next === "social" ? "page" : "false");
+    const next = resolveAvailableNavigationEntryId(
+        STANDALONE_CLIENT_WORKSPACES,
+        mode,
+        currentAccessRole,
+        "chat",
+    );
+    for (const workspace of STANDALONE_CLIENT_WORKSPACES) {
+        const tab = document.getElementById(workspace.tabId);
+        const panel = document.getElementById(workspace.panelId);
+        const visible = getVisibleNavigationEntries([workspace], currentAccessRole).length > 0;
+        const active = workspace.id === next;
+        if (tab) {
+            tab.hidden = !visible;
+            tab.classList.toggle("is-active", active);
+            tab.setAttribute("aria-current", active ? "page" : "false");
+        }
+        if (panel) panel.hidden = !active;
+    }
     if (next === "social") {
         setHumanInteractionEngaged(false);
         socialWorkspace?.show();
@@ -115,18 +127,16 @@ function setAccessRole(role) {
     setHouseUiTimeZone(currentAccessRole === "user" ? getBrowserTimeZone() : null);
     document.body.dataset.accessRole = currentAccessRole;
     if (houseSignOutButton) houseSignOutButton.hidden = false;
-    if (socialWorkspaceTab) socialWorkspaceTab.hidden = currentAccessRole !== "user";
+    for (const workspace of STANDALONE_CLIENT_WORKSPACES) {
+        const tab = document.getElementById(workspace.tabId);
+        if (tab) tab.hidden = !getVisibleNavigationEntries([workspace], currentAccessRole).length;
+    }
     socialWorkspace?.setRole(currentAccessRole === "user" ? "user" : null);
-    const ownerOnlyIds = [
-        "houseSettingsBtn", "terminalConfiguratorBtn", "toolProposalsBtn",
-        "editResidentBtn", "memoryPalaceBtn", "addResidentBtn",
-        "hostResourceStatusToggle", "inferenceUsagePanel", "toolApprovalsBtn",
-        "hostResourceStatusPanel", "clientSettingsBtn"
-    ];
-    for (const id of ownerOnlyIds) {
+    for (const id of CLIENT_OWNER_ONLY_ELEMENT_IDS) {
         const element = document.getElementById(id);
         if (element) element.hidden = currentAccessRole !== "owner";
     }
+    setWorkspaceMode("chat");
 }
 
 const ownerLoginModal = document.getElementById("ownerLoginModal");

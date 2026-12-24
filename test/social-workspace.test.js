@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { STANDALONE_CLIENT_WORKSPACES, resolveAvailableNavigationEntryId } from "../src/ui/navigation-model.js";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
 
@@ -13,7 +14,8 @@ test("standalone client keeps Social separate from Chat & Work and limits the vi
   assert.match(html, /id="socialWorkspacePanel"/);
   assert.match(html, /id="socialWorkspaceRoot"/);
   assert.match(client, /new HouseSocialWorkspace/);
-  assert.ok(client.includes('const next = mode === "social" && currentAccessRole === "user" ? "social" : "chat";'));
+  assert.equal(resolveAvailableNavigationEntryId(STANDALONE_CLIENT_WORKSPACES, "social", "user", "chat"), "social");
+  assert.equal(resolveAvailableNavigationEntryId(STANDALONE_CLIENT_WORKSPACES, "social", "owner", "chat"), "chat");
   assert.ok(client.includes('socialWorkspace?.setRole(currentAccessRole === "user" ? "user" : null)'));
   assert.ok(client.includes('tabElement: socialWorkspaceTab'), "notification count is shown on the Social top-level tab");
   assert.ok(client.includes('socialWorkspaceEventTypes'), "the existing House stream subscribes to Social events");
@@ -91,8 +93,9 @@ test("standalone Social profile stores and applies the authenticated user's loca
 test("standalone client never assigns the owner role to its Social workspace", async () => {
   const client = await read("src/ui/client.js");
   assert.ok(client.includes('socialWorkspace?.setRole(currentAccessRole === "user" ? "user" : null)'));
-  assert.ok(client.includes("socialWorkspaceTab.hidden = currentAccessRole !== \"user\""));
-  assert.ok(client.includes('const next = mode === "social" && currentAccessRole === "user" ? "social" : "chat";'));
+  assert.ok(client.includes("getVisibleNavigationEntries([workspace], currentAccessRole)"));
+  assert.equal(resolveAvailableNavigationEntryId(STANDALONE_CLIENT_WORKSPACES, "social", "owner", "chat"), "chat");
+  assert.equal(resolveAvailableNavigationEntryId(STANDALONE_CLIENT_WORKSPACES, "social", "user", "chat"), "social");
   assert.equal(client.includes("social/owner/resident-direct"), false);
 });
 

@@ -8,6 +8,7 @@ import {
 } from "./active-workspace.js";
 import { getStandaloneCapabilityOutcomes, getStandaloneProviderOutcomes } from "./work-recovery-counts.js";
 import { CLIENT_OWNER_ONLY_ELEMENT_IDS, STANDALONE_CLIENT_WORKSPACES, getVisibleNavigationEntries, resolveAvailableNavigationEntryId, resolveNextNavigationEntryId } from "./navigation-model.js";
+import { CLIENT_DESTINATIONS, getVisibleClientDestinations, resolveAvailableClientDestinationId } from "./client-destination-model.js";
 import { createDialogFocusManager } from "./dialog-focus.js";
 import { getBrowserTimeZone, setHouseUiTimeZone, formatHouseUiDateTime, formatHouseUiDate, formatHouseUiTime, parseHouseUiTimestamp } from "./date-time.js";
 import { parseResidentListPage, describeResidentConnectionError, getResidentEmptyState } from "./resident-connection.js";
@@ -86,6 +87,35 @@ const chatWorkspacePanel = document.getElementById("chatWorkspacePanel");
 const socialWorkspacePanel = document.getElementById("socialWorkspacePanel");
 const chatWorkspaceTab = document.getElementById("chatWorkspaceTab");
 const socialWorkspaceTab = document.getElementById("socialWorkspaceTab");
+const clientApp = document.querySelector(".app");
+const clientDestinationNav = document.getElementById("clientDestinationNav");
+let activeClientDestinationId = "work";
+
+function renderClientDestinationNavigation() {
+    if (!clientDestinationNav) return;
+    const visibleIds = new Set(
+        getVisibleClientDestinations(currentAccessRole).map(destination => destination.id),
+    );
+    clientDestinationNav.hidden = !currentAccessRole;
+    for (const destination of CLIENT_DESTINATIONS) {
+        const button = clientDestinationNav.querySelector(
+            `[data-client-destination="${destination.id}"]`,
+        );
+        if (!button) continue;
+        const visible = visibleIds.has(destination.id);
+        const available = destination.status === "available";
+        button.hidden = !visible;
+        button.disabled = !available;
+        button.setAttribute("aria-disabled", String(!available));
+        button.classList.toggle("is-active", destination.id === activeClientDestinationId);
+        if (destination.id === activeClientDestinationId) {
+            button.setAttribute("aria-current", "page");
+        } else {
+            button.removeAttribute("aria-current");
+        }
+        if (destination.disabledReason) button.title = destination.disabledReason;
+    }
+}
 
 function setWorkspaceMode(mode) {
     const next = resolveAvailableNavigationEntryId(
@@ -115,8 +145,31 @@ function setWorkspaceMode(mode) {
     }
 }
 
-chatWorkspaceTab?.addEventListener("click", () => setWorkspaceMode("chat"));
-socialWorkspaceTab?.addEventListener("click", () => setWorkspaceMode("social"));
+function setClientDestination(destinationId) {
+    const next = resolveAvailableClientDestinationId(
+        destinationId,
+        currentAccessRole,
+        "work",
+    );
+    if (!next) return false;
+    activeClientDestinationId = next;
+    if (clientApp) {
+        clientApp.dataset.activeDestination = next;
+        clientApp.dataset.clientReady = "true";
+    }
+    setWorkspaceMode(next === "social" ? "social" : "chat");
+    renderClientDestinationNavigation();
+    return true;
+}
+
+clientDestinationNav?.addEventListener("click", event => {
+    const button = event.target.closest?.("[data-client-destination]");
+    if (!button || button.disabled || button.hidden) return;
+    setClientDestination(button.dataset.clientDestination);
+});
+
+chatWorkspaceTab?.addEventListener("click", () => setClientDestination("work"));
+socialWorkspaceTab?.addEventListener("click", () => setClientDestination("social"));
 
 const workspaceTabs = document.getElementById("houseWorkspaceTabs");
 workspaceTabs?.addEventListener("keydown", event => {
@@ -136,7 +189,7 @@ workspaceTabs?.addEventListener("keydown", event => {
     if (!nextTab || nextTab.hidden || nextTab.disabled) return;
 
     event.preventDefault();
-    setWorkspaceMode(nextWorkspaceId);
+    setClientDestination(nextWorkspaceId === "social" ? "social" : "work");
     nextTab.focus();
 });
 
@@ -151,6 +204,8 @@ function setAccessRole(role) {
     setHouseUiTimeZone(currentAccessRole === "user" ? getBrowserTimeZone() : null);
     document.body.dataset.accessRole = currentAccessRole;
     if (houseSignOutButton) houseSignOutButton.hidden = false;
+    if (clientApp) clientApp.dataset.clientReady = "true";
+    renderClientDestinationNavigation();
     for (const workspace of STANDALONE_CLIENT_WORKSPACES) {
         const tab = document.getElementById(workspace.tabId);
         if (tab) tab.hidden = !getVisibleNavigationEntries([workspace], currentAccessRole).length;
@@ -160,7 +215,7 @@ function setAccessRole(role) {
         const element = document.getElementById(id);
         if (element) element.hidden = currentAccessRole !== "owner";
     }
-    setWorkspaceMode("chat");
+    setClientDestination("work");
 }
 
 const ownerLoginModal = document.getElementById("ownerLoginModal");

@@ -844,19 +844,189 @@
         .resident-work-run-detail-list { display:grid; gap:3px; margin:6px 0 10px; }
         .resident-work-run-inspection-json { max-height:220px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:8px; border-radius:6px; background:var(--house-panel, #171717); color:var(--house-text, #ddd); font-size:.72rem; }
         .resident-work-run.archived { opacity:.82; }
+
+        /* Room-first shell foundation: primary destination + contextual navigator + work surface. */
+        .app {
+            display: grid;
+            grid-template-columns: 76px 280px minmax(0, 1fr);
+            min-width: 0;
+            min-height: 0;
+        }
+        .client-destination-rail {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 6px;
+            min-width: 0;
+            padding: 10px 7px;
+            overflow-y: auto;
+            background: var(--house-surface, #1a1a1a);
+            border-right: 1px solid var(--house-border, #333);
+        }
+        .client-destination-button {
+            display: flex;
+            flex: 0 0 auto;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            min-width: 0;
+            min-height: 64px;
+            padding: 7px 4px;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            background: transparent;
+            color: var(--house-muted, #888);
+            font: inherit;
+            cursor: pointer;
+            text-align: center;
+        }
+        .client-destination-button:hover:not(:disabled) {
+            background: var(--house-assistant-message, #303030);
+            color: var(--house-text, #eee);
+        }
+        .client-destination-button[aria-current="page"] {
+            border-color: var(--house-border, #444);
+            background: var(--house-bg, #101010);
+            color: var(--house-text, #eee);
+        }
+        .client-destination-button:focus-visible {
+            outline: 2px solid var(--house-primary, #4a90d9);
+            outline-offset: 2px;
+        }
+        .client-destination-button:disabled {
+            opacity: .48;
+            cursor: not-allowed;
+        }
+        .client-destination-mark {
+            display: grid;
+            place-items: center;
+            width: 27px;
+            height: 27px;
+            border: 1px solid currentColor;
+            border-radius: 9px;
+            font-size: .8rem;
+            font-weight: 750;
+        }
+        .client-destination-label { font-size: .68rem; line-height: 1.15; overflow-wrap: anywhere; }
+        .client-destination-status { font-size: .58rem; line-height: 1; color: var(--house-muted, #888); }
+        .client-destination-rail[hidden] { display: none !important; }
+        .app:not([data-client-ready="true"]) {
+            grid-template-columns: 280px minmax(0, 1fr);
+        }
+        .sidebar {
+            width: 280px;
+            min-width: 0;
+            flex: 0 0 280px;
+            border-right: 1px solid var(--house-border, #333);
+        }
+        .sidebar-section-label {
+            padding: 10px 16px 3px;
+            color: var(--house-muted, #888);
+            font-size: .68rem;
+            font-weight: 700;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+        }
+        .main { min-width: 0; min-height: 0; }
+        .house-workspace-tabs[hidden] { display: none !important; }
+        .app[data-active-destination="social"] {
+            grid-template-columns: 76px minmax(0, 1fr);
+        }
+        .app[data-active-destination="social"] .sidebar,
+        .app[data-active-destination="social"] .workspace-header {
+            display: none;
+        }
+        @media (max-width: 760px) {
+            .app {
+                grid-template-columns: minmax(0, 1fr);
+                grid-template-rows: auto minmax(104px, auto) minmax(0, 1fr);
+                height: 100vh;
+                height: 100dvh;
+            }
+            .client-destination-rail {
+                flex-direction: row;
+                align-items: stretch;
+                gap: 5px;
+                padding: 6px;
+                overflow-x: auto;
+                overflow-y: hidden;
+                border-right: 0;
+                border-bottom: 1px solid var(--house-border, #333);
+            }
+            .client-destination-button { flex: 0 0 78px; min-height: 57px; }
+            .sidebar {
+                width: auto;
+                max-height: min(30vh, 230px);
+                min-height: 0;
+                flex: 0 1 auto;
+                overflow: auto;
+                border-right: 0;
+                border-bottom: 1px solid var(--house-border, #333);
+            }
+            .sidebar-header { padding: 8px 12px; }
+            .sidebar-header h1 { font-size: .95rem; }
+            .client-purpose, .house-connection-status { display: none; }
+            .sidebar-section-label { padding: 5px 12px 2px; }
+            .resident-list {
+                display: flex;
+                flex: 0 0 auto;
+                gap: 6px;
+                min-height: 0;
+                padding: 6px 8px 8px;
+                overflow-x: auto;
+                overflow-y: hidden;
+            }
+            .resident-item { flex: 0 0 178px; min-width: 0; margin: 0; }
+            .host-resource-status { margin: 4px 8px 6px; }
+            .app[data-active-destination="social"] {
+                grid-template-columns: minmax(0, 1fr);
+                grid-template-rows: auto minmax(0, 1fr);
+            }
+        }
 </style>
 </head>
 <body>
     <a class="house-skip-link" href="#mainContent">Skip to main content</a>
-    <div class="app">
+    <div class="app" data-active-destination="work">
+        <nav class="client-destination-rail" id="clientDestinationNav" aria-label="Primary destinations" hidden>
+            <button class="client-destination-button" type="button" data-client-destination="community"
+                disabled aria-disabled="true" title="Room membership APIs are not available in this release">
+                <span class="client-destination-mark" aria-hidden="true">C</span>
+                <span class="client-destination-label">Community</span>
+                <span class="client-destination-status">Planned</span>
+            </button>
+            <button class="client-destination-button is-active" type="button" data-client-destination="work"
+                aria-current="page">
+                <span class="client-destination-mark" aria-hidden="true">W</span>
+                <span class="client-destination-label">Work</span>
+            </button>
+            <button class="client-destination-button" type="button" data-client-destination="social" hidden>
+                <span class="client-destination-mark" aria-hidden="true">S</span>
+                <span class="client-destination-label">Social</span>
+            </button>
+            <button class="client-destination-button" type="button" data-client-destination="library"
+                disabled aria-disabled="true" title="The owner-supplied Library is not available in this release">
+                <span class="client-destination-mark" aria-hidden="true">L</span>
+                <span class="client-destination-label">Library</span>
+                <span class="client-destination-status">Planned</span>
+            </button>
+            <button class="client-destination-button" type="button" data-client-destination="spaces"
+                disabled aria-disabled="true" title="Personal Space and House Space views are not available in this release">
+                <span class="client-destination-mark" aria-hidden="true">P</span>
+                <span class="client-destination-label">Spaces</span>
+                <span class="client-destination-status">Planned</span>
+            </button>
+        </nav>
         <aside class="sidebar">
             <div class="sidebar-header">
                 <h1>The House</h1>
-                <p class="client-purpose">Chat &amp; Work</p>
+                <p class="client-purpose">Work context</p>
                 <p class="house-connection-status" id="houseConnectionStatus" data-state="connecting" role="status" aria-live="polite">Checking House connection…</p>
                 <button class="btn btn-secondary" id="houseSignOutButton" type="button" hidden>Switch account</button>
                 <button class="btn btn-secondary" id="clientSettingsBtn" type="button" hidden>Client Settings</button>
             </div>
+            <div class="sidebar-section-label">Resident conversations</div>
             <div class="resident-list" id="residentList">
                 <!-- Residents will be rendered here -->
             </div>
@@ -896,7 +1066,7 @@
                 role="status" aria-live="polite" title="Live message transport status">Live updates: connecting…</div>
                 </div>
             </header>
-            <nav class="house-workspace-tabs" id="houseWorkspaceTabs" role="tablist" aria-label="Workspace" aria-orientation="horizontal">
+            <nav class="house-workspace-tabs" id="houseWorkspaceTabs" role="tablist" aria-label="Workspace" aria-orientation="horizontal" hidden>
                 <button type="button" id="chatWorkspaceTab" class="is-active" role="tab"
                     aria-selected="true" aria-controls="chatWorkspacePanel" tabindex="0">Chat &amp; Work</button>
                 <button type="button" id="socialWorkspaceTab" role="tab"

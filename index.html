@@ -761,10 +761,23 @@
         @media (max-width: 600px) { .inference-usage { padding: 7px 12px; } }
         [hidden] { display: none !important; }
     
-        .house-workspace-tabs { display:flex; gap:8px; padding:10px 18px; border-bottom:1px solid var(--house-border); background:var(--house-surface); }
-        .house-workspace-tabs button { border:1px solid transparent; border-radius:999px; padding:8px 15px; background:transparent; color:var(--house-muted); cursor:pointer; font:inherit; }
+        .house-workspace-tabs {
+            display:flex; align-items:center; gap:8px; min-width:0; padding:10px 18px;
+            border-bottom:1px solid var(--house-border); background:var(--house-surface);
+            overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain;
+        }
+        .house-workspace-tabs button {
+            display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center;
+            min-width:44px; min-height:44px; border:1px solid transparent; border-radius:999px;
+            padding:8px 15px; background:transparent; color:var(--house-muted);
+            cursor:pointer; font:inherit; white-space:nowrap;
+        }
         .house-workspace-tabs button.is-active { color:var(--house-text); border-color:var(--house-border); background:var(--house-bg); }
         .house-workspace-tabs button[hidden] { display:none; }
+        @media (max-width: 680px) {
+            .house-workspace-tabs { gap:6px; padding:8px 12px; }
+            .house-workspace-tabs button { min-height:44px; padding:8px 13px; }
+        }
         .house-workspace-panel { min-width:0; min-height:0; flex:1 1 auto; display:flex; flex-direction:column; overflow:auto; }
         .house-workspace-panel[hidden] { display:none; }
         .house-social-shell { min-width:0; padding:clamp(14px,2.5vw,28px); color:var(--house-text); }
@@ -1368,7 +1381,7 @@ select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--house-
                 role="status" aria-live="polite" title="Live message transport status">Live updates: connecting…</div>
                 </div>
             </header>
-            <nav class="house-workspace-tabs" id="houseWorkspaceTabs" role="tablist" aria-label="Workspace">
+            <nav class="house-workspace-tabs" id="houseWorkspaceTabs" role="tablist" aria-label="Workspace" aria-orientation="horizontal">
                 <button type="button" id="chatWorkspaceTab" class="is-active" role="tab"
                     aria-selected="true" aria-controls="chatWorkspacePanel" tabindex="0">Chat &amp; Work</button>
                 <button type="button" id="socialWorkspaceTab" role="tab"

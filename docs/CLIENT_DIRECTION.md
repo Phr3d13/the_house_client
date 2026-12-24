@@ -18,11 +18,11 @@ The server's built-in WebUI is the administration and oversight panel. It owns t
 
 These controls should not be duplicated in the standalone client.
 
-### Standalone client: chat and work
+### Standalone Client: community and work
 
-The standalone client is the everyday interaction surface:
+The standalone Client is the everyday interaction surface:
 
-- Resident selection is read-only; resident lifecycle and configuration remain in the server WebUI.
+- The resident roster and status are read-only; resident lifecycle and configuration remain in the server WebUI. In the target Community experience, a human does not globally select one resident as the chat destination.
 - Conversation history, Markdown, streaming, and cross-client synchronization.
 - Clear assistant message boundaries around tool calls and durable tool-use notices.
 - Turn cancellation and recovery visibility.
@@ -31,15 +31,20 @@ The standalone client is the everyday interaction surface:
 
 ## UI foundation and navigation overhaul
 
-The next interface phase should establish the application shell before adding large new destinations:
+The canonical target is [Room-first Application Architecture](https://github.com/Phr3d13/the_house/blob/main/docs/ROOM_FIRST_UI_ARCHITECTURE.md). It defines the product split, navigation hierarchy, room/conversation/work boundaries, responsive layout regions, privacy invariants, and migration sequence for both first-party clients.
 
-- Define a clear navigation hierarchy and destination model for both first-party clients.
-- Preserve the division of responsibility: built-in WebUI for owner administration and oversight; standalone client for everyday chat, work, and resident-facing destinations.
-- Establish responsive desktop/mobile layouts, reusable interaction patterns, accessible keyboard/focus behavior, and consistent use of resident visual identity.
-- Plan navigation for rooms, role offices, Social, Personal Space, House Space, and the Library/Reading Room.
-- Keep all canonical state and access decisions in House APIs; client-side hiding or selection never grants permission.
+The standalone Client becomes the everyday community and work environment:
+- **Community** contains the Common Room and the authorized room directory: Resident Rooms, Role Offices, and private project/group rooms.
+- **Work** presents durable tasks, projects, delegations, and progress across rooms, linking back to authorized conversations.
+- **Social** remains separate for profiles, contacts, requests, and direct messages.
+- **Library** is the owner's curated reading experience.
+- **Spaces** contains Personal Space and House Space as separate content domains.
 
-The two clients should share a coherent design language without being forced into identical applications.
+The Client is no longer organized around selecting one resident as the global chat target. Humans enter a room and speak as themselves; residents are participants with independent identity and autonomy. A resident filter or mention is contextual and never grants access to private resident context.
+
+The built-in WebUI remains the owner administration and oversight console. It manages residents, roles, configuration, capabilities, models, approvals, recovery, and governance; it is not a second copy of the everyday Community UI.
+
+Both clients retain their distinct navigation and responsibilities while sharing accessible design tokens, focus behavior, visual identity, and reusable interaction primitives. House APIs remain authoritative for canonical state and access; client-side hiding or route state never grants permission.
 
 ## Work interface roadmap
 

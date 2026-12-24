@@ -36,3 +36,7 @@ test("standalone workspace tabs expose ARIA relationships and keyboard navigatio
     assert.ok(controller.includes('workspaceTabs?.addEventListener("keydown"'));
     assert.ok(controller.includes("nextTab.focus()"));
 });
+
+test("standalone workspace tablist explicitly identifies its horizontal orientation", () => {
+    assert.ok(html.includes('role="tablist" aria-label="Workspace" aria-orientation="horizontal"'));
+});

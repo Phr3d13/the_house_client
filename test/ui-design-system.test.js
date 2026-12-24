@@ -55,3 +55,10 @@ test('Standalone client loads and fingerprints the shared design-system styleshe
   assert.ok(server.includes('href="/src/ui/design-system.css?v='));
   assert.ok(server.includes("'.css': 'text/css; charset=utf-8'"));
 });
+
+test('standalone client exposes a keyboard skip link to its focusable main workspace', () => {
+  assert.ok(html.includes('<a class="house-skip-link" href="#mainContent">Skip to main content</a>'));
+  assert.ok(html.includes('<main class="main" id="mainContent" tabindex="-1">'));
+  assert.match(designSystemCss, /\.house-skip-link\s*\{[\s\S]*?transform:\s*translateY\(calc\(-100% - 20px\)\)/);
+  assert.match(designSystemCss, /\.house-skip-link:focus,\s*\.house-skip-link:focus-visible\s*\{[^}]*transform:\s*translateY\(0\)/);
+});

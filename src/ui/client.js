@@ -8,6 +8,7 @@ import {
 } from "./active-workspace.js";
 import { getStandaloneCapabilityOutcomes, getStandaloneProviderOutcomes } from "./work-recovery-counts.js";
 import { CLIENT_OWNER_ONLY_ELEMENT_IDS, STANDALONE_CLIENT_WORKSPACES, getVisibleNavigationEntries, resolveAvailableNavigationEntryId, resolveNextNavigationEntryId } from "./navigation-model.js";
+import { createDialogFocusManager } from "./dialog-focus.js";
 import { getBrowserTimeZone, setHouseUiTimeZone, formatHouseUiDateTime, formatHouseUiDate, formatHouseUiTime, parseHouseUiTimestamp } from "./date-time.js";
 import { parseResidentListPage, describeResidentConnectionError, getResidentEmptyState } from "./resident-connection.js";
 
@@ -171,6 +172,10 @@ const houseConnectionStatus = document.getElementById("houseConnectionStatus");
 const houseSignOutButton = document.getElementById("houseSignOutButton");
 const clientSettingsBtn = document.getElementById("clientSettingsBtn");
 const clientSettingsModal = document.getElementById("clientSettingsModal");
+const ownerLoginDialogFocus = createDialogFocusManager(ownerLoginModal);
+const clientSettingsDialogFocus = createDialogFocusManager(clientSettingsModal, {
+    onEscape: () => closeClientSettings(),
+});
 const clientSettingsStatus = document.getElementById("clientSettingsStatus");
 const clientBindAddressInput = document.getElementById("clientBindAddress");
 const clientPortInput = document.getElementById("clientPort");
@@ -187,7 +192,7 @@ function requestOwnerLogin() {
         ownerLoginInProgress = new Promise(resolve => { resolveOwnerLogin = resolve; });
         ownerLoginError.textContent = "";
         ownerLoginModal.classList.remove("hidden");
-        requestAnimationFrame(() => ownerApiKeyInput.focus());
+        ownerLoginDialogFocus.activate({ initialFocus: ownerApiKeyInput });
     }
     return ownerLoginInProgress;
 }
@@ -219,6 +224,7 @@ ownerLoginForm?.addEventListener("submit", async event => {
         if (currentAccessRole === "user") await loadUserTimeZone();
         ownerLoginError.textContent = "";
         ownerLoginModal.classList.add("hidden");
+        ownerLoginDialogFocus.deactivate();
         const resolve = resolveOwnerLogin;
         resolveOwnerLogin = null;
         if (resolve) resolve(true);
@@ -357,6 +363,11 @@ async function loadOwnerDisplayName() {
     }
 }
 
+function closeClientSettings() {
+    clientSettingsModal.classList.add("hidden");
+    clientSettingsDialogFocus.deactivate();
+}
+
 async function openClientSettings() {
     clientSettingsStatus.textContent = "Loading local client settings…";
     const response = await apiFetch("/api/client/settings", { cache: "no-store" });
@@ -375,6 +386,7 @@ async function openClientSettings() {
     clientAllowedOriginsInput.value = (settings.CLIENT_ALLOWED_ORIGINS || "").split(",").map(value => value.trim()).filter(Boolean).join("\n");
     clientSettingsStatus.textContent = "Settings are stored in the private client.env file. All listener and upstream changes require a client restart.";
     clientSettingsModal.classList.remove("hidden");
+    clientSettingsDialogFocus.activate();
 }
 
 async function saveClientSettings() {
@@ -5659,10 +5671,11 @@ async function init() {
         openClientSettings().catch(error => {
             clientSettingsStatus.textContent = error.message;
             clientSettingsModal.classList.remove("hidden");
+            clientSettingsDialogFocus.activate();
         });
     });
-    document.getElementById("closeClientSettingsBtn")?.addEventListener("click", () => clientSettingsModal.classList.add("hidden"));
-    document.getElementById("cancelClientSettingsBtn")?.addEventListener("click", () => clientSettingsModal.classList.add("hidden"));
+    document.getElementById("closeClientSettingsBtn")?.addEventListener("click", closeClientSettings);
+    document.getElementById("cancelClientSettingsBtn")?.addEventListener("click", closeClientSettings);
     saveClientSettingsBtn?.addEventListener("click", () => saveClientSettings().catch(error => {
         clientSettingsStatus.textContent = error.message;
     }));

@@ -124,6 +124,7 @@ async function getClientVersion() {
     path.join(__dirname, 'src/ui/human-interaction-lease.js'),
     path.join(__dirname, 'src/ui/social-workspace.js'),
     path.join(__dirname, 'src/ui/date-time.js'),
+    path.join(__dirname, 'src/ui/dialog-focus.js'),
     path.join(__dirname, 'src/ui/design-system.css'),
   ];
   const hash = createHash('sha256');
@@ -472,6 +473,7 @@ const requestHandler = async (req, res) => {
       const version = await getClientVersion();
       data = Buffer.from(data.toString('utf8')
         .replace('from "./work-recovery-counts.js"', `from "./work-recovery-counts.js?v=${version}"`)
+        .replace('from "./dialog-focus.js"', `from "./dialog-focus.js?v=${version}"`)
         .replace('from "./host-resource-status.js"', `from "./host-resource-status.js?v=${version}"`)
         .replace('from "./human-interaction-lease.js"', `from "./human-interaction-lease.js?v=${version}"`)
         .replace('from "./social-workspace.js"', `from "./social-workspace.js?v=${version}"`)

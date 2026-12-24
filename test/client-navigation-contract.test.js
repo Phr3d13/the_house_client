@@ -19,3 +19,20 @@ test("standalone client controller resolves destinations and role visibility fro
     assert.ok(controller.includes("STANDALONE_CLIENT_WORKSPACES"));
     assert.ok(controller.includes("getVisibleNavigationEntries([workspace], currentAccessRole)"));
 });
+
+test("standalone workspace tabs expose ARIA relationships and keyboard navigation", () => {
+    assert.ok(html.includes('id="houseWorkspaceTabs" role="tablist"'));
+    for (const workspace of STANDALONE_CLIENT_WORKSPACES) {
+        assert.ok(html.includes(`id="${workspace.tabId}"`));
+        assert.ok(html.includes(`role="tab"`));
+        assert.ok(html.includes(`aria-controls="${workspace.panelId}"`));
+        assert.ok(html.includes(`id="${workspace.panelId}"`));
+        assert.ok(html.includes(`aria-labelledby="${workspace.tabId}"`));
+        assert.ok(html.includes('role="tabpanel"'));
+    }
+    assert.ok(controller.includes('tab.setAttribute("aria-selected", String(active))'));
+    assert.ok(controller.includes("tab.tabIndex = active ? 0 : -1"));
+    assert.ok(controller.includes("resolveNextNavigationEntryId("));
+    assert.ok(controller.includes('workspaceTabs?.addEventListener("keydown"'));
+    assert.ok(controller.includes("nextTab.focus()"));
+});

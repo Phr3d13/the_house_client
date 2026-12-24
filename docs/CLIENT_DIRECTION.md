@@ -29,16 +29,29 @@ The standalone client is the everyday interaction surface:
 - Contextual one-time approval cards in the relevant conversation. These are execution-time decisions, not a second administration console.
 - Work surfaces for resident-created material and collaborative activity.
 
+## UI foundation and navigation overhaul
+
+The next interface phase should establish the application shell before adding large new destinations:
+
+- Define a clear navigation hierarchy and destination model for both first-party clients.
+- Preserve the division of responsibility: built-in WebUI for owner administration and oversight; standalone client for everyday chat, work, and resident-facing destinations.
+- Establish responsive desktop/mobile layouts, reusable interaction patterns, accessible keyboard/focus behavior, and consistent use of resident visual identity.
+- Plan navigation for rooms, role offices, Social, Personal Space, House Space, and the Library/Reading Room.
+- Keep all canonical state and access decisions in House APIs; client-side hiding or selection never grants permission.
+
+The two clients should share a coherent design language without being forced into identical applications.
+
 ## Work interface roadmap
 
 The next UI capabilities should make resident work visible and usable without transferring ownership of data into the browser:
 
-1. **Personal Space** — browse a selected resident's private documents and persistent scratch notes; create, edit, search, and inspect revision history where authorized.
-2. **House Space** — browse material explicitly published into the shared household space.
-3. **Scratchpad** — clearly distinguish persistent, Git-versioned notes from disposable TTL notes.
-4. **Documents** — provide readable document views and revision navigation; restore should be a deliberate server-authorized operation.
-5. **Goals and tasks** — give the user and resident a shared view of commitments, progress, and next actions.
-6. **Conversation handoff** — allow a selected document, task, or workspace item to be brought into chat as explicit context.
+1. **Library** — browse the owner's read-only, curated book collection through House APIs; read EPUB and TXT directly, with approved formats converted to EPUB by the House-managed Calibre integration. PDF is excluded and must be converted by the owner before import.
+2. **Personal Space** — browse a selected resident's private documents and persistent scratch notes; create, edit, search, and inspect revision history where authorized.
+3. **House Space** — browse material explicitly published into the shared household space.
+4. **Scratchpad** — clearly distinguish persistent, Git-versioned notes from disposable TTL notes.
+5. **Documents** — provide readable document views and revision navigation; restore should be a deliberate server-authorized operation.
+6. **Goals and tasks** — give the user and resident a shared view of commitments, progress, and next actions.
+7. **Conversation handoff** — allow a selected document, task, or workspace item to be brought into chat as explicit context.
 
 ## API and authority requirements
 
@@ -50,6 +63,12 @@ The next UI capabilities should make resident work visible and usable without tr
 - Publishing from Personal Space into House Space must remain an explicit action with a clear destination and provenance.
 - Disposable scratch expiry and privacy boundaries must remain enforced by the server.
 - The client must not create a parallel memory, conversation, task, or document store.
+
+## Library product boundary
+
+The first Library is owner-supplied only: one owner-selected folder, read-only scanning, folder-derived shelves, a dedicated catalog and reading API, unchanged source files, and a rebuildable conversion cache. EPUB and TXT are the initial direct-reading formats; Calibre conversion is optional and limited to validated input formats. PDF is intentionally unsupported. There is no Open Library lookup, borrowing, or resident-published collection in the first release. Reading progress and bookmarks are private per resident by default.
+
+The Library is distinct from Personal Space, House Space, Memory, and resident-published documents.
 
 ## Current implementation boundary
 

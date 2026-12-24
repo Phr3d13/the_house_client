@@ -36,7 +36,7 @@ Resident creation and configuration, model/provider settings, autonomy controls,
 
 The client does not own resident identity, memory, visual identity, or conversation persistence. The House server remains authoritative. Resident palettes are stored with House resident state and follow the resident across clients that implement the theme contract.
 
-Dedicated Personal Space, House Space, document, scratchpad, and task panels are the next work-interface phase. They are not included yet: the House server needs narrowly scoped APIs for those resident-space records before the client can browse or edit them safely. The client will not access resident data directories or Git repositories directly.
+A UI architecture and navigation overhaul is planned before adding large new destinations. The future work surfaces include Personal Space, House Space, documents, scratchpad, goals/tasks, and an owner-supplied Library. The Library will expose the owner's read-only curated folder through House APIs, with EPUB/TXT reading and optional Calibre conversion for validated formats; PDF is deliberately excluded. The client will not access host folders, resident data directories, or Git repositories directly. The House roadmap is documented in the server repository's `docs/PRODUCT_ROADMAP.md`.
 
 ## Requirements
 

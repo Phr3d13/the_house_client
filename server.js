@@ -124,6 +124,7 @@ async function getClientVersion() {
     path.join(__dirname, 'src/ui/human-interaction-lease.js'),
     path.join(__dirname, 'src/ui/social-workspace.js'),
     path.join(__dirname, 'src/ui/date-time.js'),
+    path.join(__dirname, 'src/ui/design-system.css'),
   ];
   const hash = createHash('sha256');
   for (const file of files) {
@@ -464,7 +465,8 @@ const requestHandler = async (req, res) => {
       const version = await getClientVersion();
       const html = data.toString('utf8')
         .replace('<head>', `<head>\n    <meta name="house-client-version" content="${version}">`)
-        .replace('src="/src/ui/client.js"', `src="/src/ui/client.js?v=${version}"`);
+        .replace('src="/src/ui/client.js"', `src="/src/ui/client.js?v=${version}"`)
+        .replace('href="/src/ui/design-system.css"', `href="/src/ui/design-system.css?v=${version}"`);
       data = Buffer.from(html);
     } else if (relativePath === 'src/ui/client.js') {
       const version = await getClientVersion();

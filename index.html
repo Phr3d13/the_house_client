@@ -911,6 +911,9 @@
         .client-destination-label { font-size: .68rem; line-height: 1.15; overflow-wrap: anywhere; }
         .client-destination-status { font-size: .58rem; line-height: 1; color: var(--house-muted, #888); }
         .client-destination-rail[hidden] { display: none !important; }
+        .app:not([data-client-ready="true"]) {
+            grid-template-columns: 280px minmax(0, 1fr);
+        }
         .sidebar {
             width: 280px;
             min-width: 0;

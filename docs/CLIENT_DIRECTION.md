@@ -18,11 +18,11 @@ The server's built-in WebUI is the administration and oversight panel. It owns t
 
 These controls should not be duplicated in the standalone client.
 
-### Standalone client: chat and work
+### Standalone Client: community and work
 
-The standalone client is the everyday interaction surface:
+The standalone Client is the everyday interaction surface:
 
-- Resident selection is read-only; resident lifecycle and configuration remain in the server WebUI.
+- The resident roster and status are read-only; resident lifecycle and configuration remain in the server WebUI. In the target Community experience, a human does not globally select one resident as the chat destination.
 - Conversation history, Markdown, streaming, and cross-client synchronization.
 - Clear assistant message boundaries around tool calls and durable tool-use notices.
 - Turn cancellation and recovery visibility.

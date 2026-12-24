@@ -38,3 +38,11 @@ test('resident operational status indicators follow the active palette', () => {
   assert.ok(html.includes('data-mode="critical"] .host-resource-status-dot { background: var(--house-link'));
   assert.ok(html.includes('.resident-work-recovery-attention, .resident-work-recovery-blockers'));
 });
+
+test('Standalone client workspace navigation remains touch-friendly and scrollable on narrow screens', () => {
+  assert.match(html, /\.house-workspace-tabs\s*\{[\s\S]*?overflow-x:\s*auto/);
+  assert.match(html, /\.house-workspace-tabs\s*\{[\s\S]*?overscroll-behavior-x:\s*contain/);
+  assert.match(html, /\.house-workspace-tabs button\s*\{[\s\S]*?min-width:\s*44px[\s\S]*?min-height:\s*44px/);
+  assert.match(html, /@media \(max-width:\s*680px\)\s*\{[\s\S]*?\.house-workspace-tabs\s*\{[^}]*padding:\s*8px 12px/);
+  assert.ok(!html.includes('scroll-behavior: smooth'));
+});

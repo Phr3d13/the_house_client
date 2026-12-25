@@ -21,6 +21,7 @@ import { parseResidentListPage, describeResidentConnectionError, getResidentEmpt
 import { describeHostResourceStatus } from "./host-resource-status.js";
 import { HumanInteractionLeaseController } from "./human-interaction-lease.js";
 import { HouseSocialWorkspace } from "./social-workspace.js";
+import { HouseLibraryWorkspace } from "./library-workspace.js";
 
 const API_BASE_URL = `${window.location.origin}/api/v1`;
 
@@ -28,6 +29,7 @@ let ownerLoginInProgress = null;
 let resolveOwnerLogin = null;
 let currentAccessRole = null;
 let socialWorkspace = null;
+let libraryWorkspace = null;
 
 let activeWorkspaceLocalStorage = null;
 let activeWorkspaceSessionStorage = null;
@@ -85,6 +87,7 @@ function isLoopbackClientPage() {
 
 const chatWorkspacePanel = document.getElementById("chatWorkspacePanel");
 const socialWorkspacePanel = document.getElementById("socialWorkspacePanel");
+const libraryWorkspacePanel = document.getElementById("libraryWorkspacePanel");
 const chatWorkspaceTab = document.getElementById("chatWorkspaceTab");
 const socialWorkspaceTab = document.getElementById("socialWorkspaceTab");
 const clientApp = document.querySelector(".app");
@@ -124,24 +127,32 @@ function setWorkspaceMode(mode) {
         currentAccessRole,
         "chat",
     );
+    const libraryActive = activeClientDestinationId === "library";
     for (const workspace of STANDALONE_CLIENT_WORKSPACES) {
         const tab = document.getElementById(workspace.tabId);
         const panel = document.getElementById(workspace.panelId);
         const visible = getVisibleNavigationEntries([workspace], currentAccessRole).length > 0;
-        const active = workspace.id === next;
+        const active = !libraryActive && workspace.id === next;
         if (tab) {
             tab.hidden = !visible;
             tab.classList.toggle("is-active", active);
             tab.setAttribute("aria-selected", String(active));
             tab.tabIndex = active ? 0 : -1;
         }
-        if (panel) panel.hidden = !active;
+        if (panel) panel.hidden = libraryActive || !active;
     }
-    if (next === "social") {
+    if (libraryWorkspacePanel) libraryWorkspacePanel.hidden = !libraryActive;
+    if (next === "social" && !libraryActive) {
         setHumanInteractionEngaged(false);
         socialWorkspace?.show();
     } else {
         socialWorkspace?.hide();
+    }
+    if (libraryActive) {
+        setHumanInteractionEngaged(false);
+        libraryWorkspace?.show();
+    } else {
+        libraryWorkspace?.hide();
     }
 }
 
@@ -211,6 +222,7 @@ function setAccessRole(role) {
         if (tab) tab.hidden = !getVisibleNavigationEntries([workspace], currentAccessRole).length;
     }
     socialWorkspace?.setRole(currentAccessRole === "user" ? "user" : null);
+    libraryWorkspace?.setRole(currentAccessRole === "user" ? "user" : null);
     for (const id of CLIENT_OWNER_ONLY_ELEMENT_IDS) {
         const element = document.getElementById(id);
         if (element) element.hidden = currentAccessRole !== "owner";
@@ -369,6 +381,13 @@ socialWorkspace = new HouseSocialWorkspace({
     apiBaseUrl: API_BASE_URL,
     request: (url, init) => apiFetch(url, init),
     tabElement: socialWorkspaceTab,
+});
+
+libraryWorkspace = new HouseLibraryWorkspace({
+    root: document.getElementById("libraryWorkspaceRoot"),
+    apiBaseUrl: API_BASE_URL,
+    request: (url, init) => apiFetch(url, init),
+    getResidentId: () => selectedResidentId,
 });
 
 const humanInteractionLeaseController = new HumanInteractionLeaseController({
@@ -3274,6 +3293,7 @@ async function selectResident(residentId) {
     if (changingResident) applyResidentPalette(null);
     setHumanInteractionEngaged(false);
     selectedResidentId = residentId;
+    if (activeClientDestinationId === "library") libraryWorkspace?.handleResidentChange();
     rememberResidentSelection(residentId);
     activeConversationId = null;
     syncHumanInteractionTarget();

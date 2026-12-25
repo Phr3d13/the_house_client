@@ -31,9 +31,8 @@ const DESTINATIONS = [
         id: "library",
         label: "Library",
         mark: "L",
-        access: "authenticated",
-        status: "planned",
-        disabledReason: "The owner-supplied Library is not available in this release.",
+        access: "user",
+        status: "available",
     },
     {
         id: "spaces",

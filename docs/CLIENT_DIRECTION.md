@@ -50,7 +50,7 @@ Both clients retain their distinct navigation and responsibilities while sharing
 
 The next UI capabilities should make resident work visible and usable without transferring ownership of data into the browser:
 
-1. **Library** — browse the owner's read-only, curated book collection through House APIs; read EPUB and TXT directly, with approved formats converted to EPUB by the House-managed Calibre integration. PDF is excluded and must be converted by the owner before import.
+1. **Library** — browse and search the owner's read-only, curated book collection through the authenticated Reading Room API. The initial Client increment includes catalogue cards, pagination, and cover previews; EPUB/TXT reading, chapter navigation, and private progress/bookmark controls follow. Approved formats can be converted to EPUB by the House-managed Calibre integration. PDF is excluded and must be converted by the owner before import.
 2. **Personal Space** — browse a selected resident's private documents and persistent scratch notes; create, edit, search, and inspect revision history where authorized.
 3. **House Space** — browse material explicitly published into the shared household space.
 4. **Scratchpad** — clearly distinguish persistent, Git-versioned notes from disposable TTL notes.
@@ -98,4 +98,4 @@ The Library is distinct from Personal Space, House Space, Memory, and resident-p
 
 The current standalone client is the chat/work foundation: it retains resident selection, conversation history, safe Markdown, live streaming, tool-use notices, cancellation, cross-client synchronization, and contextual one-shot approval cards.
 
-Dedicated Personal Space, House Space, document, scratchpad, and task panels are not implemented yet. They depend on the scoped House APIs described above; they must not be simulated by direct browser filesystem access or by silently turning resident-private content into shared content.
+The Library catalogue surface is implemented as an authenticated, resident-scoped view over House APIs; the EPUB/TXT reader experience is the next Library increment. Community, Personal Space, House Space, document, scratchpad, and task panels are not implemented yet. They depend on the scoped House APIs described above; they must not be simulated by direct browser filesystem access or by silently turning resident-private content into shared content.

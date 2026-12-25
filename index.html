@@ -937,6 +937,14 @@
         .app[data-active-destination="social"] .workspace-header {
             display: none;
         }
+        .app[data-active-destination="library"] {
+            grid-template-columns: 76px minmax(0, 1fr);
+        }
+        .app[data-active-destination="library"] .sidebar,
+        .app[data-active-destination="library"] .workspace-header,
+        .app[data-active-destination="library"] .house-workspace-tabs {
+            display: none;
+        }
         @media (max-width: 760px) {
             .app {
                 grid-template-columns: minmax(0, 1fr);
@@ -983,6 +991,10 @@
                 grid-template-columns: minmax(0, 1fr);
                 grid-template-rows: auto minmax(0, 1fr);
             }
+            .app[data-active-destination="library"] {
+                grid-template-columns: minmax(0, 1fr);
+                grid-template-rows: auto minmax(0, 1fr);
+            }
         }
 </style>
 </head>
@@ -1005,11 +1017,9 @@
                 <span class="client-destination-mark" aria-hidden="true">S</span>
                 <span class="client-destination-label">Social</span>
             </button>
-            <button class="client-destination-button" type="button" data-client-destination="library"
-                disabled aria-disabled="true" title="The owner-supplied Library is not available in this release">
+            <button class="client-destination-button" type="button" data-client-destination="library">
                 <span class="client-destination-mark" aria-hidden="true">L</span>
                 <span class="client-destination-label">Library</span>
-                <span class="client-destination-status">Planned</span>
             </button>
             <button class="client-destination-button" type="button" data-client-destination="spaces"
                 disabled aria-disabled="true" title="Personal Space and House Space views are not available in this release">
@@ -1119,6 +1129,10 @@
             <section id="socialWorkspacePanel" class="house-workspace-panel" role="tabpanel"
                 aria-labelledby="socialWorkspaceTab" tabindex="0" hidden>
                 <div id="socialWorkspaceRoot"></div>
+            </section>
+            <section id="libraryWorkspacePanel" class="house-workspace-panel"
+                aria-label="Library" tabindex="-1" hidden>
+                <div id="libraryWorkspaceRoot"></div>
             </section>
         </main>
     </div>

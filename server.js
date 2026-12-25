@@ -123,6 +123,7 @@ async function getClientVersion() {
     path.join(__dirname, 'src/ui/host-resource-status.js'),
     path.join(__dirname, 'src/ui/human-interaction-lease.js'),
     path.join(__dirname, 'src/ui/social-workspace.js'),
+    path.join(__dirname, 'src/ui/library-workspace.js'),
     path.join(__dirname, 'src/ui/date-time.js'),
     path.join(__dirname, 'src/ui/dialog-focus.js'),
     path.join(__dirname, 'src/ui/design-system.css'),
@@ -477,6 +478,7 @@ const requestHandler = async (req, res) => {
         .replace('from "./host-resource-status.js"', `from "./host-resource-status.js?v=${version}"`)
         .replace('from "./human-interaction-lease.js"', `from "./human-interaction-lease.js?v=${version}"`)
         .replace('from "./social-workspace.js"', `from "./social-workspace.js?v=${version}"`)
+        .replace('from "./library-workspace.js"', `from "./library-workspace.js?v=${version}"`)
         .replace('from "./date-time.js"', `from "./date-time.js?v=${version}"`));
     } else if (relativePath === 'src/ui/social-workspace.js') {
       const version = await getClientVersion();

@@ -258,6 +258,9 @@ export class HouseLibraryWorkspace {
             this.emptyNode.hidden = false;
             this.emptyNode.textContent = "Choose a resident with Library access to browse the collection.";
             this.loadMoreButton.hidden = true;
+            this.loading = false;
+            this.refreshButton.disabled = false;
+            this.loadMoreButton.disabled = false;
             this.setStatus("No resident selected.", "notice");
             return;
         }
@@ -267,9 +270,11 @@ export class HouseLibraryWorkspace {
         this.loading = true;
         this.loadMoreButton.disabled = true;
         this.refreshButton.disabled = true;
-        this.loadMoreButton.hidden = !append && !this.hasMore;
         this.setStatus(this.query ? "Searching the collection…" : "Loading the collection…", "loading");
         if (!append) {
+            this.items = [];
+            this.hasMore = false;
+            this.loadMoreButton.hidden = true;
             this.itemsNode.replaceChildren();
             this.emptyNode.hidden = true;
         }
@@ -299,14 +304,16 @@ export class HouseLibraryWorkspace {
             this.setStatus(this.items.length ? "" : "No catalogue entries to display.", "idle");
         } catch (error) {
             if (!this.isCurrent(generation, residentId)) return;
-            this.items = [];
-            this.hasMore = false;
-            this.itemsNode.replaceChildren();
-            this.summaryNode.textContent = "";
-            this.emptyNode.hidden = false;
-            this.emptyNode.textContent = describeReadingRoomError(error);
-            this.setStatus("The Reading Room could not be refreshed.", "error");
-            this.loadMoreButton.hidden = true;
+            if (!append) {
+                this.items = [];
+                this.hasMore = false;
+                this.itemsNode.replaceChildren();
+                this.summaryNode.textContent = "";
+                this.emptyNode.hidden = false;
+                this.emptyNode.textContent = describeReadingRoomError(error);
+            }
+            this.setStatus(describeReadingRoomError(error), "error");
+            this.loadMoreButton.hidden = !this.hasMore;
         } finally {
             if (this.isCurrent(generation, residentId)) {
                 this.loading = false;

@@ -1,6 +1,6 @@
 # The House Client
 
-A focused local Chat & Work interface for House residents, with a separate Social workspace for authenticated human-user accounts. House administration and owner Social oversight remain in the server's built-in WebUI.
+A focused local Chat & Work interface for House residents, with separate Social and Library workspaces for authenticated human-user accounts. House administration and owner Social oversight remain in the server's built-in WebUI.
 
 ## Social workspace
 
@@ -13,6 +13,12 @@ Authenticated human-user accounts receive a separate **Social** workspace alongs
 Social is a view over House-owned identity, consent, and conversation APIs. It does not add residents to a user's home access, expose resident memories or unrelated conversations, or place Social messages in ordinary resident-home chat history. A human must have an accepted Social relationship/conversation before direct messaging is available.
 
 The standalone client does not expose the owner's resident-to-resident transcript inspector. That inspector stays in the built-in House WebUI and is read-only, audited, and has no reply or conversation-management controls.
+
+## Library
+
+The Library destination provides a resident-scoped view of the owner's curated collection through the House Reading Room API. The current first increment supports catalogue browsing, search, pagination, and safe cover previews. EPUB/TXT reading, chapter navigation, and private progress/bookmark controls are the next reader increment.
+
+Library access is available to authenticated human-user sessions only. The account must have a current House grant for the selected resident, and that resident must have the owner-granted `house_library_reader` capability. The owner configures the source folder and grants capabilities in the built-in House WebUI. The standalone Client never reads host files directly.
 
 ## Chat and work features
 
@@ -36,7 +42,7 @@ Resident creation and configuration, model/provider settings, autonomy controls,
 
 The client does not own resident identity, memory, visual identity, or conversation persistence. The House server remains authoritative. Resident palettes are stored with House resident state and follow the resident across clients that implement the theme contract.
 
-A UI architecture and navigation overhaul is planned before adding large new destinations. The future work surfaces include Personal Space, House Space, documents, scratchpad, goals/tasks, and an owner-supplied Library. The Library will expose the owner's read-only curated folder through House APIs, with EPUB/TXT reading and optional Calibre conversion for validated formats; PDF is deliberately excluded. The client will not access host folders, resident data directories, or Git repositories directly. The House roadmap is documented in the server repository's `docs/PRODUCT_ROADMAP.md`.
+The Client's room-first navigation foundations are in place. The Library now has an initial resident-facing catalogue surface backed by House's authenticated Reading Room API. Future work surfaces include Community, Personal Space, House Space, documents, scratchpad, and goals/tasks. The Library exposes the owner's read-only curated folder through House APIs, with EPUB/TXT reading and optional Calibre conversion for validated formats; PDF is deliberately excluded. The client will not access host folders, resident data directories, or Git repositories directly. The House roadmap is documented in the server repository's `docs/PRODUCT_ROADMAP.md`.
 
 ## Requirements
 
@@ -91,7 +97,7 @@ If sign-in reports that owner authentication is not configured, configure `HOUSE
 
 ## API behavior
 
-The browser uses same-origin `/api/*` paths to House v1 resident, conversation, event-stream, and one-shot tool-approval endpoints, plus resident visual-identity review endpoints. Human-user sessions can also use the authenticated `/api/v1/social/*` endpoints for their own Social profile, requests, contacts, and accepted direct conversations. Approval cards are scoped to the selected resident's conversation; broader approval administration and owner Social oversight remain in the server WebUI.
+The browser uses same-origin `/api/*` paths to House v1 resident, conversation, event-stream, and one-shot tool-approval endpoints, plus resident visual-identity review and authenticated resident Reading Room endpoints. Human-user sessions can also use the authenticated `/api/v1/social/*` endpoints for their own Social profile, requests, contacts, and accepted direct conversations. Approval cards are scoped to the selected resident's conversation; broader approval administration and owner Social oversight remain in the server WebUI.
 
 The client does not connect to Letta directly. House remains authoritative for resident identity, authorization, runtime activity, memory, and conversation history.
 

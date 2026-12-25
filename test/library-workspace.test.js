@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import {
     buildReadingRoomPath,
     buildReadingRoomCatalogPath,
@@ -44,4 +45,15 @@ test("Reading Room permission failures explain the actual House access boundary"
     assert.match(describeReadingRoomError({ code: "LIBRARY_READER_USER_REQUIRED" }), /human House user account/);
     assert.match(describeReadingRoomError({ code: "LIBRARY_UNAVAILABLE" }), /source folder/);
     assert.equal(describeReadingRoomError({ message: "network unavailable" }), "network unavailable");
+});
+
+
+test("Library workspace is fingerprinted and served with a cache-busted module import", async () => {
+    const [clientSource, serverSource] = await Promise.all([
+        readFile(new URL("../src/ui/client.js", import.meta.url), "utf8"),
+        readFile(new URL("../server.js", import.meta.url), "utf8"),
+    ]);
+    assert.ok(clientSource.includes('from "./library-workspace.js"'));
+    assert.ok(serverSource.includes("src/ui/library-workspace.js"));
+    assert.ok(serverSource.includes('from "./library-workspace.js?v='));
 });

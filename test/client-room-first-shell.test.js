@@ -22,7 +22,7 @@ test("standalone Client exposes the room-first primary destination rail", () => 
 });
 
 test("the shell keeps planned destinations visibly unavailable instead of fabricating data", () => {
-    for (const id of ["community", "library", "spaces"]) {
+    for (const id of ["community", "spaces"]) {
         const start = html.indexOf(`data-client-destination="${id}"`);
         const end = html.indexOf("</button>", start);
         const button = html.slice(start, end);
@@ -32,6 +32,20 @@ test("the shell keeps planned destinations visibly unavailable instead of fabric
     }
     assert.ok(!html.includes('id="commonRoomConversation"'));
     assert.ok(!html.includes('id="roomDirectoryData"'));
+});
+
+test("Library is an available, separate resident Reading Room surface", () => {
+    const start = html.indexOf('data-client-destination="library"');
+    const end = html.indexOf("</button>", start);
+    const button = html.slice(start, end);
+    assert.ok(start >= 0);
+    assert.equal(button.includes("disabled"), false);
+    assert.equal(button.includes("Planned"), false);
+    assert.ok(html.includes('id="libraryWorkspacePanel"'));
+    assert.ok(html.includes('id="libraryWorkspaceRoot"'));
+    assert.ok(controller.includes('from "./library-workspace.js"'));
+    assert.ok(controller.includes("new HouseLibraryWorkspace"));
+    assert.ok(controller.includes('libraryWorkspace?.setRole(currentAccessRole === "user" ? "user" : null)'));
 });
 
 test("Work and Social reuse the existing conversation and Social panels during migration", () => {

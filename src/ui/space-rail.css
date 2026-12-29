@@ -1,6 +1,6 @@
 .house-space-main-content[hidden]{display:none!important}
 /* Standalone Space Rail shell; legacy .app remains mounted and unchanged beneath it. */
-.house-space-shell{position:fixed;inset:0;z-index:50;display:grid;grid-template-columns:84px 270px minmax(0,1fr);min-width:320px;min-height:0;overflow:hidden;color:var(--house-text,#e5e7eb);background:var(--house-bg,#10151d)}
+.house-space-shell{position:fixed;inset:0 0 auto;z-index:50;display:grid;grid-template-columns:84px 270px minmax(0,1fr);width:auto;height:100vh;height:100dvh;min-width:320px;min-height:0;overflow:hidden;color:var(--house-text,#e5e7eb);background:var(--house-bg,#10151d)}
 .house-space-shell[hidden]{display:none!important}
 .house-space-rail{display:flex;flex-direction:column;align-items:stretch;gap:9px;min-width:0;min-height:0;padding:12px 8px;overflow-y:auto;background:var(--house-surface,#171d26);border-right:1px solid var(--house-border,#303947)}
 .house-space-brand{display:grid;place-items:center;width:46px;height:46px;flex:0 0 46px;margin:0 auto 8px;border:1px solid var(--house-border,#394454);border-radius:15px;background:var(--house-assistant-message,#26313e);font-size:1.2rem;font-weight:800}
@@ -17,14 +17,14 @@
 .house-space-rail-utility{margin-top:auto}
 .house-space-admin-button{border-top-color:var(--house-border,#303947);border-radius:0 0 11px 11px;padding-top:10px}
 .house-space-context{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--house-panel,#151c25);border-right:1px solid var(--house-border,#303947)}
-.house-space-context-header{min-height:92px;padding:22px 19px 15px;border-bottom:1px solid var(--house-border,#303947)}
+.house-space-context-header{flex:0 0 auto;min-height:92px;padding:22px 19px 15px;border-bottom:1px solid var(--house-border,#303947)}
 .house-space-context-header p,.house-space-main-eyebrow,.house-space-context-label,.house-space-people-panel header p{margin:0 0 5px;color:var(--house-muted,#8d99aa);font-size:.62rem;font-weight:800;letter-spacing:.12em}
 .house-space-context-header h2{margin:0;color:var(--house-text,#eef2f7);font-size:1.02rem;font-weight:720;letter-spacing:-.025em}
-.house-space-context-content{min-height:0;padding:18px 15px;overflow-y:auto}
+.house-space-context-content{flex:1 1 auto;min-height:0;padding:18px 15px;overflow-y:auto;overscroll-behavior:contain}
 .house-space-context-label{margin-bottom:12px;font-size:.58rem}
 .house-space-context-empty{padding:13px;border:1px dashed var(--house-border,#354253);border-radius:10px;color:var(--house-muted,#9ba6b5);font-size:.78rem;line-height:1.55}
 .house-space-main{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--house-bg,#10151d)}
-.house-space-main-header{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:92px;padding:17px clamp(18px,3vw,36px);border-bottom:1px solid var(--house-border,#303947);background:color-mix(in srgb,var(--house-surface,#171d26) 88%,transparent)}
+.house-space-main-header{display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:18px;min-height:92px;padding:17px clamp(18px,3vw,36px);border-bottom:1px solid var(--house-border,#303947);background:color-mix(in srgb,var(--house-surface,#171d26) 88%,transparent)}
 .house-space-main-header>div{min-width:0}
 .house-space-main-header h1{margin:0;color:var(--house-text,#f1f4f8);font-size:1.25rem;font-weight:730;letter-spacing:-.035em}
 .house-space-main-header>div>p:last-child{margin:4px 0 0;color:var(--house-muted,#9ba6b5);font-size:.79rem}
@@ -32,7 +32,7 @@
 .house-space-context-toggle{display:none;min-height:37px;padding:7px 13px;border:1px solid var(--house-border,#3a4655);border-radius:9px;background:var(--house-surface,#171d26);color:var(--house-text,#e8edf3);cursor:pointer;font-size:.76rem;font-weight:650}
 .house-space-people-toggle{flex:0 0 auto;min-height:37px;padding:7px 13px;border:1px solid var(--house-border,#3a4655);border-radius:9px;background:var(--house-surface,#171d26);color:var(--house-text,#e8edf3);cursor:pointer;font-size:.76rem;font-weight:650}
 .house-space-people-toggle[hidden],.house-space-people-panel[hidden]{display:none!important}
-.house-space-main-content{flex:1 1 auto;min-height:0;padding:clamp(22px,5vw,64px);overflow:auto}
+.house-space-main-content{flex:1 1 0;min-height:0;padding:clamp(22px,5vw,64px);overflow:auto}
 .house-space-welcome{display:flex;flex-direction:column;align-items:flex-start;width:min(100%,620px);margin:clamp(24px,8vh,100px) auto 0}
 .house-space-welcome-mark{display:grid;place-items:center;width:54px;height:54px;margin-bottom:23px;border:1px solid var(--house-border,#394454);border-radius:17px;background:var(--house-assistant-message,#26313e);font-size:1.7rem}
 .house-space-state-label{margin:0 0 10px;color:var(--house-primary,#7eb3ed);font-size:.62rem;font-weight:800;letter-spacing:.14em}
@@ -73,7 +73,7 @@
 .house-room-form-actions{display:flex;flex-wrap:wrap;gap:8px}
 .house-room-cancel-button{min-height:38px;padding:8px 13px;border:1px solid var(--house-border,#3b4756);border-radius:9px;background:transparent;color:var(--house-text,#e8edf3);cursor:pointer}
 .house-room-form-feedback,.house-room-composer-feedback{min-height:1.2em;margin:0;color:var(--house-muted,#9ba6b5);font-size:.75rem}
-.house-room-thread{display:flex;flex:1 1 auto;flex-direction:column;gap:12px;width:100%;max-width:none;height:100%;min-height:0;margin:0;overflow:hidden}
+.house-room-thread{display:flex;flex:1 1 0;flex-direction:column;gap:12px;width:100%;max-width:none;min-height:0;margin:0;overflow:hidden}
 .house-room-thread-heading{flex:0 0 auto;padding:4px 0 12px;border-bottom:1px solid var(--house-border,#303947)}
 .house-room-thread-participants{display:grid;gap:8px;margin:0 0 12px;padding:9px 11px;border:1px solid var(--house-border,#3a4756);border-radius:9px;background:var(--house-surface,#171d26)}
 .house-room-thread-participants>summary{color:var(--house-text,#e7edf5);font-size:.7rem;font-weight:750;cursor:pointer}
@@ -167,7 +167,7 @@
    shell mount; the legacy Social root remains a separate, unchanged instance. */
 .house-space-shell.is-social-route{grid-template-columns:84px minmax(0,1fr)}
 .house-space-shell.is-social-route .house-space-context{display:none}
-.house-space-direct-messages-area{display:flex;flex:1 1 auto;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain}
+.house-space-direct-messages-area{display:flex;flex:1 1 0;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain}
 .house-space-direct-messages-area[hidden]{display:none!important}
 .house-space-direct-messages-root{display:flex;flex:1 1 auto;width:100%;min-width:0;min-height:0;padding:clamp(12px,2vw,24px)}
 .house-space-direct-messages-root>.house-social-shell{display:flex;flex:1 1 auto;flex-direction:column;width:100%;min-width:0;min-height:0}
@@ -282,7 +282,7 @@
 
 
 /* New Work destination: resident-scoped overview of projects, goals and tasks. */
-.house-space-work-area{display:flex;flex:1 1 auto;min-width:0;min-height:0;padding:clamp(16px,3vw,34px);overflow:auto;overscroll-behavior:contain}
+.house-space-work-area{display:flex;flex:1 1 0;min-width:0;min-height:0;padding:clamp(16px,3vw,34px);overflow:auto;overscroll-behavior:contain}
 .house-space-work-area[hidden],.house-space-work-context[hidden]{display:none!important}
 .house-space-work-root{width:100%;min-width:0}
 .house-space-work-context{min-width:0}

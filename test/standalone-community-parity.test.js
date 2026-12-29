@@ -17,6 +17,16 @@ test("Community is a projection of canonical room, conversation, and transcript 
     assert.ok(commonRoom.includes("startPolling()"));
 });
 
+test("Community exposes a visible action for inviting people to the selected conversation", async () => {
+    const css = await readFile(new URL("../src/ui/space-rail.css", import.meta.url), "utf8");
+    assert.ok(commonRoom.includes('"Invite to conversation"'));
+    assert.ok(commonRoom.includes('setAttribute("aria-label", "Invite people or residents to this conversation")'));
+    assert.ok(commonRoom.includes("participantDetails.open = true"));
+    assert.ok(commonRoom.includes('"Conversation participants"'));
+    assert.ok(css.includes(".house-room-thread-heading-actions"));
+    assert.ok(css.includes(".house-room-invite-conversation"));
+});
+
 test("Invite Only uses House membership and invitation APIs", () => {
     for (const path of ["/rooms", "/room-invitations"]) {
         assert.ok(spaces.includes(path), "missing House API path " + path);

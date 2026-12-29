@@ -22,14 +22,28 @@ import { describeHostResourceStatus } from "./host-resource-status.js";
 import { HumanInteractionLeaseController } from "./human-interaction-lease.js";
 import { HouseSocialWorkspace } from "./social-workspace.js";
 import { HouseLibraryWorkspace } from "./library-workspace.js";
+import { mountSpaceRail } from "./space-rail.js";
+import { mountCommonRoomWorkspace } from "./common-room.js";
+import { mountInviteOnlySpaces } from "./invite-only-spaces.js";
+import { mountHouseSpaceWorkspace } from "./house-space.js";
+import { mountHouseWorkWorkspace } from "./work-workspace.js";
+import { mountHouseLibraryWorkspace } from "./library-reader.js";
 
 const API_BASE_URL = `${window.location.origin}/api/v1`;
 
 let ownerLoginInProgress = null;
 let resolveOwnerLogin = null;
 let currentAccessRole = null;
+let currentParticipantAvailable = false;
 let socialWorkspace = null;
 let libraryWorkspace = null;
+let clientSpaceRail = null;
+let commonRoomWorkspace = null;
+let inviteOnlySpaces = null;
+let houseSpaceWorkspace = null;
+let houseLibraryWorkspace = null;
+let houseWorkWorkspace = null;
+let directMessagesWorkspace = null;
 
 let activeWorkspaceLocalStorage = null;
 let activeWorkspaceSessionStorage = null;
@@ -157,6 +171,7 @@ function setWorkspaceMode(mode) {
 }
 
 function setClientDestination(destinationId) {
+    if (destinationId === "community") return Boolean(clientSpaceRail?.navigate("common-room"));
     const next = resolveAvailableClientDestinationId(
         destinationId,
         currentAccessRole,
@@ -176,6 +191,10 @@ function setClientDestination(destinationId) {
 clientDestinationNav?.addEventListener("click", event => {
     const button = event.target.closest?.("[data-client-destination]");
     if (!button || button.disabled || button.hidden) return;
+    if (button.dataset.clientDestination === "community") {
+        clientSpaceRail?.navigate("common-room");
+        return;
+    }
     setClientDestination(button.dataset.clientDestination);
 });
 
@@ -210,8 +229,9 @@ function setHouseConnectionStatus(state, message) {
     houseConnectionStatus.textContent = message;
 }
 
-function setAccessRole(role) {
+function setAccessRole(role, participant = null) {
     currentAccessRole = role === "user" ? "user" : "owner";
+    currentParticipantAvailable = currentAccessRole === "user" || participant?.available === true;
     setHouseUiTimeZone(currentAccessRole === "user" ? getBrowserTimeZone() : null);
     document.body.dataset.accessRole = currentAccessRole;
     if (houseSignOutButton) houseSignOutButton.hidden = false;
@@ -221,8 +241,15 @@ function setAccessRole(role) {
         const tab = document.getElementById(workspace.tabId);
         if (tab) tab.hidden = !getVisibleNavigationEntries([workspace], currentAccessRole).length;
     }
+    // Owner administration and the linked human participant remain distinct.
+    clientSpaceRail?.setAccessRole(currentAccessRole, currentParticipantAvailable);
+    inviteOnlySpaces?.setAccessRole(currentAccessRole, currentParticipantAvailable);
+    houseLibraryWorkspace?.setAccessRole(currentAccessRole, currentParticipantAvailable);
+    houseWorkWorkspace?.setAccessRole(currentAccessRole);
     socialWorkspace?.setRole(currentAccessRole === "user" ? "user" : null);
     libraryWorkspace?.setRole(currentAccessRole === "user" ? "user" : null);
+    directMessagesWorkspace?.setRole(currentParticipantAvailable ? "user" : null);
+    commonRoomWorkspace?.refreshResidentVisibility();
     for (const id of CLIENT_OWNER_ONLY_ELEMENT_IDS) {
         const element = document.getElementById(id);
         if (element) element.hidden = currentAccessRole !== "owner";
@@ -287,7 +314,7 @@ ownerLoginForm?.addEventListener("submit", async event => {
         // The raw key exists only in this form and this one login request.
         // The server replaces it with an HttpOnly session cookie.
         ownerApiKeyInput.value = "";
-        setAccessRole(result.data?.role || "owner");
+        setAccessRole(result.data?.role || "owner", result.data?.participant);
         if (currentAccessRole === "user") await loadUserTimeZone();
         ownerLoginError.textContent = "";
         ownerLoginModal.classList.add("hidden");
@@ -389,6 +416,119 @@ libraryWorkspace = new HouseLibraryWorkspace({
     request: (url, init) => apiFetch(url, init),
     getResidentId: () => selectedResidentId,
 });
+let residentsLoaded = false;
+
+commonRoomWorkspace = mountCommonRoomWorkspace({
+    root: document.getElementById("houseSpaceShell"),
+    request: apiFetch,
+    apiBaseUrl: API_BASE_URL,
+    getAccessRole: () => currentAccessRole,
+    getParticipantAvailable: () => currentParticipantAvailable,
+    getHiddenResidentIds: () => residentsLoaded
+        ? residents.filter(resident => resident.sidebar_visible === false).map(resident => resident.id)
+        : null,
+    onLeaveRoom: () => {
+        void inviteOnlySpaces?.refresh();
+        clientSpaceRail?.navigate("common-room");
+    },
+    onRoomAccessLost: () => {
+        void inviteOnlySpaces?.refresh();
+        clientSpaceRail?.navigate("common-room", { replace: true });
+    },
+    onRoomUpdated: () => { void inviteOnlySpaces?.refresh(); },
+});
+
+clientSpaceRail = mountSpaceRail({
+    root: document.getElementById("houseSpaceShell"),
+    getAccessRole: () => currentAccessRole,
+    onRouteChange: (route, visible, roomId) => {
+        commonRoomWorkspace?.setRoute(route, visible, roomId);
+        inviteOnlySpaces?.setRoute(route, visible, roomId);
+        houseSpaceWorkspace?.setRoute(route, visible);
+        houseLibraryWorkspace?.setRoute(route, visible, currentAccessRole);
+        houseWorkWorkspace?.setRoute(route, visible, currentAccessRole);
+
+        const workActive = Boolean(visible && route === "work");
+        const directMessagesActive = Boolean(visible && route === "direct-messages" && currentParticipantAvailable);
+        const workArea = document.getElementById("houseSpaceWorkArea");
+        const workContext = document.getElementById("houseSpaceWorkContext");
+        const contextEmpty = document.getElementById("houseSpaceContextEmpty");
+        const conversationList = document.getElementById("houseSpaceConversationList");
+        const mainContent = document.getElementById("houseSpaceMainContent");
+        const directMessagesArea = document.getElementById("houseSpaceDirectMessagesArea");
+
+        if (workArea) workArea.hidden = !workActive;
+        if (workContext) workContext.hidden = !workActive;
+        if (contextEmpty) contextEmpty.hidden = workActive;
+        if (conversationList) conversationList.hidden = workActive;
+        if (directMessagesArea) directMessagesArea.hidden = !directMessagesActive;
+        if (mainContent) mainContent.hidden = directMessagesActive || workActive;
+
+        if (workActive) {
+            const contextTitle = document.getElementById("houseSpaceContextTitle");
+            const contextLabel = document.getElementById("houseSpaceContextLabel");
+            const contextEyebrow = document.getElementById("houseSpaceContextEyebrow");
+            const mainEyebrow = document.getElementById("houseSpaceMainEyebrow");
+            const mainTitle = document.getElementById("houseSpaceMainTitle");
+            const mainSummary = document.getElementById("houseSpaceMainSummary");
+            if (contextTitle) contextTitle.textContent = "Work";
+            if (contextLabel) contextLabel.textContent = "RESIDENT WORK";
+            if (contextEyebrow) contextEyebrow.textContent = "HOUSE WORK";
+            if (mainEyebrow) mainEyebrow.textContent = "THE HOUSE / WORK";
+            if (mainTitle) mainTitle.textContent = "Work";
+            if (mainSummary) mainSummary.textContent = "Projects, goals, tasks, and next actions across the residents you can access.";
+        }
+
+        if (directMessagesActive) {
+            if (!directMessagesWorkspace) {
+                directMessagesWorkspace = new HouseSocialWorkspace({
+                    root: document.getElementById("houseSpaceDirectMessagesRoot"),
+                    apiBaseUrl: API_BASE_URL,
+                    request: (url, init) => apiFetch(url, init),
+                    role: "user",
+                    title: "Direct Messages",
+                    description: "Private one-to-one conversations, contact requests, and consent controls.",
+                    includeAccountSettings: currentAccessRole === "user",
+                });
+            } else {
+                directMessagesWorkspace.setRole("user");
+            }
+            if (!directMessagesWorkspace.visible) directMessagesWorkspace.show();
+        } else if (directMessagesWorkspace?.visible) {
+            directMessagesWorkspace.hide();
+        }
+    },
+});
+
+inviteOnlySpaces = mountInviteOnlySpaces({
+    root: document.getElementById("houseSpaceShell"),
+    request: apiFetch,
+    apiBaseUrl: API_BASE_URL,
+    getAccessRole: () => currentAccessRole,
+    onNavigate: (route, options) => clientSpaceRail?.navigate(route, options),
+});
+
+houseSpaceWorkspace = mountHouseSpaceWorkspace({
+    root: document.getElementById("houseSpaceShell"),
+    request: apiFetch,
+    apiBaseUrl: API_BASE_URL,
+});
+
+houseLibraryWorkspace = mountHouseLibraryWorkspace({
+    root: document.getElementById("houseSpaceShell"),
+    request: apiFetch,
+    apiBaseUrl: API_BASE_URL,
+    getAccessRole: () => currentAccessRole,
+    getParticipantAvailable: () => currentParticipantAvailable,
+});
+
+houseWorkWorkspace = mountHouseWorkWorkspace({
+    root: document.getElementById("houseSpaceWorkRoot"),
+    contextRoot: document.getElementById("houseSpaceWorkResidentList"),
+    request: apiFetch,
+    apiBaseUrl: API_BASE_URL,
+});
+
 
 const humanInteractionLeaseController = new HumanInteractionLeaseController({
     request: async payload => {
@@ -1359,6 +1499,9 @@ async function fetchResidents({ quiet = false } = {}) {
         }
 
         residents = loadedResidents;
+        residentsLoaded = true;
+        commonRoomWorkspace?.refreshResidentVisibility();
+        void inviteOnlySpaces?.refresh();
         residentFetchError = null;
         const roleLabel = currentAccessRole === "user" ? "Human user"
             : currentAccessRole === "owner" ? "Owner" : "House";
@@ -5671,7 +5814,7 @@ async function init() {
         const sessionResponse = await fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" });
         const session = sessionResponse.ok ? await sessionResponse.json() : null;
         if (session?.data?.authenticated) {
-            setAccessRole(session.data.role);
+            setAccessRole(session.data.role, session.data.participant);
             if (currentAccessRole === "user") await loadUserTimeZone();
         }
     } catch {}
@@ -5955,7 +6098,7 @@ fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" })
     .then(response => response.ok ? response.json() : null)
     .then(result => {
         const role = result?.data?.authenticated ? result.data.role : null;
-        if (role) setAccessRole(role);
+        if (role) setAccessRole(role, result?.data?.participant);
         if (role === "owner") startToolApprovalWatch();
     })
     .catch(() => {});

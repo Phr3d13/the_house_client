@@ -1,5 +1,3 @@
-import { getBrowserTimeZone, setHouseUiTimeZone, formatHouseUiDateTime } from "./date-time.js";
-
 const SECTIONS = [
   ["inbox", "Inbox"], ["notifications", "Notifications"], ["requests", "Requests"], ["contacts", "Contacts"],
   ["discover", "Discover"], ["profile", "Profile & preferences"], ["safety", "Blocks & mutes"],
@@ -31,6 +29,7 @@ const button = (text, action, kind = "secondary") => {
   });
   return node;
 };
+import { getBrowserTimeZone, setHouseUiTimeZone, formatHouseUiDateTime } from "./date-time.js";
 
 const dateText = value => formatHouseUiDateTime(value);
 const SOCIAL_DELIVERY_LABELS = Object.freeze({
@@ -50,12 +49,16 @@ const idempotencyId = () => globalThis.crypto?.randomUUID?.() ||
   ("social-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
 
 export class HouseSocialWorkspace {
-  constructor({ root, apiBaseUrl = "/api/v1", request, role = null, tabElement = null } = {}) {
+  constructor({ root, apiBaseUrl = "/api/v1", request, role = null, tabElement = null,
+    title = null, description = null, includeAccountSettings = true } = {}) {
     if (!root || typeof request !== "function") throw new TypeError("Social workspace requires a root and authenticated request function");
     this.root = root;
     this.apiBaseUrl = apiBaseUrl.replace(/\/$/, "");
     this.request = request;
     this.tabElement = tabElement;
+    this.surfaceTitle = typeof title === "string" && title.trim() ? title.trim() : null;
+    this.surfaceDescription = typeof description === "string" && description.trim() ? description.trim() : null;
+    this.includeAccountSettings = includeAccountSettings !== false;
     this.role = null;
     this.roleGeneration = 0;
     this.viewGeneration = 0;
@@ -76,7 +79,8 @@ export class HouseSocialWorkspace {
     this.setRole(role);
   }
 
-  setRole(role) {
+  setRole(role, { includeAccountSettings = this.includeAccountSettings } = {}) {
+    this.includeAccountSettings = includeAccountSettings !== false;
     this.roleGeneration += 1;
     this.viewGeneration += 1;
     this.role = ["owner", "user"].includes(role) ? role : null;
@@ -88,7 +92,7 @@ export class HouseSocialWorkspace {
 
   updateTabLabel() {
     if (!this.tabElement) return;
-    const label = this.role === "owner" ? "Social oversight" : "Social";
+    const label = this.role === "owner" ? "Social Oversight" : "Social";
     this.tabElement.textContent = this.role === "user" && this.unreadNotificationCount > 0
       ? label + " (" + this.unreadNotificationCount + ")" : label;
   }
@@ -193,12 +197,19 @@ export class HouseSocialWorkspace {
     void this.open(this.section);
   }
 
-  hide() {
+  hide({ clearContent = false } = {}) {
     this.visible = false;
     this.pendingBackgroundRefresh = false;
     this.flushBackgroundRefresh = null;
     this.viewGeneration += 1;
     this.root.hidden = true;
+    if (clearContent) {
+      this.root.replaceChildren();
+      this.content = null;
+      this.status = null;
+      this.nav = null;
+      this.navButtons.clear();
+    }
   }
 
   async api(path, init = {}) {
@@ -224,10 +235,10 @@ export class HouseSocialWorkspace {
     const shell = el("div", "", "house-social-shell");
     const heading = el("div", "", "house-social-header");
     const title = el("div");
-    title.append(el("h2", this.role === "owner" ? "Social oversight" : "House Social"));
-    title.append(el("p", this.role === "owner"
+    title.append(el("h2", this.role === "owner" ? "Social oversight" : (this.surfaceTitle || "House Social")));
+    title.append(el("p", this.surfaceDescription || (this.role === "owner"
       ? "Read-only resident-to-resident transcripts. Every inspection is audited."
-      : "Your local contacts, consent requests, and direct conversations."));
+      : "Your local contacts, consent requests, and direct conversations.")));
     title.append(el("p",
       "House Doctor appointments are identified in Social. Direct Doctor-patient Social conversations are participant-only. The Doctor role grants no access to other residents' private messages or memories; House owner retains separate, audited read-only oversight. This is an in-House confidentiality policy, not legal doctor-patient privilege.",
       "house-social-note"));
@@ -442,6 +453,11 @@ export class HouseSocialWorkspace {
     const send = el("button", "Send message", "house-social-button house-social-button-primary");
     send.type = "submit";
     form.append(input, send);
+    input.addEventListener("keydown", event => {
+      if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      form.requestSubmit(send);
+    });
     form.addEventListener("submit", async event => {
       event.preventDefault();
       const text = input.value.trim();
@@ -710,7 +726,7 @@ export class HouseSocialWorkspace {
     const generation = this.viewGeneration;
     const [profile, contact, message, account] = await Promise.all([
       this.api("social/profile"), this.api("social/preferences"), this.api("social/message-preferences"),
-      this.role === "user" ? this.api("users/me") : Promise.resolve(null),
+      this.role === "user" && this.includeAccountSettings ? this.api("users/me") : Promise.resolve(null),
     ]);
     if (!this.isCurrentView(generation)) return;
     const form = el("form", "", "house-social-profile-form");
@@ -825,8 +841,6 @@ export class HouseSocialWorkspace {
     const generation = this.viewGeneration;
     const items = await this.api("social/owner/resident-direct?limit=200");
     if (!this.isCurrentView(generation)) return;
-    let history = await this.api("social/owner/resident-direct/access-log?limit=100");
-    if (!this.isCurrentView(generation)) return;
     const layout = el("div", "", "house-social-owner-layout");
     const list = el("div");
     list.append(this.heading("Resident-to-resident conversations",
@@ -854,8 +868,6 @@ export class HouseSocialWorkspace {
       const messages = await this.api("social/owner/resident-direct/" +
         encodeURIComponent(selected.conversation_id) + "/messages?limit=200&offset=" + offset);
       if (!this.isCurrentView(generation)) return;
-      history = await this.api("social/owner/resident-direct/access-log?limit=100");
-      if (!this.isCurrentView(generation)) return;
       detail.append(this.heading("Read-only transcript", (selected.participants || []).map(row => row.display_name).join(" ↔ ")));
       detail.append(el("p", "This inspection does not mark messages read, notify residents, add you as a participant, or allow replies.", "house-social-note"));
       const transcript = el("div", "", "house-social-transcript");
@@ -882,15 +894,9 @@ export class HouseSocialWorkspace {
       }
       detail.append(transcript);
     } else detail.append(this.heading("Select a resident conversation"));
-    const log = el("div", "", "house-social-owner-history");
-    log.append(this.heading("Recent inspection history"));
-    log.append(this.rows(history, "No owner transcript inspections recorded.", entry =>
-      this.card(entry.action === "viewed_resident_direct_transcript" ? "Transcript opened" : "Conversation list viewed",
-        dateText(entry.inspected_at) + (entry.conversation_id ? " · " + entry.conversation_id : "") +
-        (entry.message_count ? " · " + entry.message_count + " messages" : ""))));
     if (!this.isCurrentView(generation)) return;
     layout.append(list, detail);
-    this.content.replaceChildren(layout, log);
+    this.content.replaceChildren(layout);
   }
 
   async ownerAccessLog() {
@@ -898,9 +904,9 @@ export class HouseSocialWorkspace {
     const history = await this.api("social/owner/resident-direct/access-log?limit=500");
     if (!this.isCurrentView(generation)) return;
     this.content.replaceChildren(
-      this.heading("Owner inspection history", "Audited read-only resident-to-resident Social inspections."),
-      this.rows(history, "No inspection events recorded.", entry =>
-        this.card(entry.action === "viewed_resident_direct_transcript" ? "Transcript opened" : "Conversation list viewed",
+      this.heading("Owner inspection history", "Audited read-only resident-to-resident transcript openings."),
+      this.rows(history, "No transcripts opened yet.", entry =>
+        this.card("Transcript opened",
           dateText(entry.inspected_at) + (entry.conversation_id ? " · " + entry.conversation_id : "") +
           (entry.message_count ? " · " + entry.message_count + " messages" : ""))),
     );

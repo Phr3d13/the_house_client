@@ -15,9 +15,8 @@ test("standalone Client destinations use the agreed product order and availabili
     assert.equal(CLIENT_DESTINATIONS.find(item => item.id === "work")?.status, "available");
     assert.equal(CLIENT_DESTINATIONS.find(item => item.id === "social")?.status, "available");
     assert.equal(CLIENT_DESTINATIONS.find(item => item.id === "library")?.status, "available");
-    for (const id of ["community", "spaces"]) {
-        assert.equal(CLIENT_DESTINATIONS.find(item => item.id === id)?.status, "planned");
-    }
+    assert.equal(CLIENT_DESTINATIONS.find(item => item.id === "community")?.status, "available");
+    assert.equal(CLIENT_DESTINATIONS.find(item => item.id === "spaces")?.status, "planned");
 });
 
 test("authenticated owners and users see only destinations allowed for their role", () => {
@@ -34,7 +33,7 @@ test("authenticated owners and users see only destinations allowed for their rol
 });
 
 test("planned destinations cannot be selected and resolve to the available Work fallback", () => {
-    assert.equal(resolveAvailableClientDestinationId("community", "owner"), "work");
+    assert.equal(resolveAvailableClientDestinationId("community", "owner"), "community");
     assert.equal(resolveAvailableClientDestinationId("library", "user"), "library");
     assert.equal(resolveAvailableClientDestinationId("library", "owner"), "work");
     assert.equal(resolveAvailableClientDestinationId("spaces", "owner"), "work");

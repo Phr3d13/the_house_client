@@ -10,8 +10,7 @@ const DESTINATIONS = [
         label: "Community",
         mark: "C",
         access: "authenticated",
-        status: "planned",
-        disabledReason: "Room membership APIs are not available in this release.",
+        status: "available",
     },
     {
         id: "work",

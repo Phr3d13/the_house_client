@@ -46,21 +46,18 @@ The built-in WebUI remains the owner administration and oversight console. It ma
 
 Both clients retain their distinct navigation and responsibilities while sharing accessible design tokens, focus behavior, visual identity, and reusable interaction primitives. House APIs remain authoritative for canonical state and access; client-side hiding or route state never grants permission.
 
-## Work interface roadmap
+## Remaining work interface roadmap
 
-The next UI capabilities should make resident work visible and usable without transferring ownership of data into the browser:
+The Client now includes the House Library reader, House Space read-only reader, and resident-scoped Work overview. The remaining content surfaces must continue to use narrowly scoped House APIs:
 
-1. **Library** — browse and search the owner's read-only, curated book collection through the authenticated Reading Room API. The initial Client increment includes catalogue cards, pagination, and cover previews; EPUB/TXT reading, chapter navigation, and private progress/bookmark controls follow. Approved formats can be converted to EPUB by the House-managed Calibre integration. PDF is excluded and must be converted by the owner before import.
-2. **Personal Space** — browse a selected resident's private documents and persistent scratch notes; create, edit, search, and inspect revision history where authorized.
-3. **House Space** — browse material explicitly published into the shared household space.
-4. **Scratchpad** — clearly distinguish persistent, Git-versioned notes from disposable TTL notes.
-5. **Documents** — provide readable document views and revision navigation; restore should be a deliberate server-authorized operation.
-6. **Goals and tasks** — give the user and resident a shared view of commitments, progress, and next actions.
-7. **Conversation handoff** — allow a selected document, task, or workspace item to be brought into chat as explicit context.
+1. **Personal Space** — browse a selected resident's private documents and persistent scratch notes; create, edit, search, and inspect revision history only where authorized.
+2. **Scratchpad** — clearly distinguish persistent, Git-versioned notes from disposable TTL notes.
+3. **Documents and conversation handoff** — provide readable document/revision views and allow an authorized item to be brought into chat as explicit context.
+4. **Richer goals and tasks** — expand the existing read-only resident overview only as the corresponding House interaction and permission contracts are ready.
 
 ## Community and room-based conversation direction
 
-**Status: planned product direction; not yet implemented by this client.** The long-term Work & Chat experience should feel like a persistent community, borrowing useful interaction patterns from a server-and-DM interface without becoming a Discord clone.
+**Status: implemented in the standalone Client using House-owned room and conversation APIs.** The Common Room, authorized Invite Only directory, and multiple conversations per room are available in the room-first workspace. The old resident-selected chat remains reachable as Legacy during migration.
 
 - **Common Room:** the shared House-wide community floor, visible to all authorized members of that local House. It is not Internet-public by default.
 - **Resident Rooms:** every resident has a private personal room. The resident controls invitations and can remove guests under House policy. A resident's room is distinct from its Personal Space document/scratchpad store.
@@ -96,6 +93,10 @@ The Library is distinct from Personal Space, House Space, Memory, and resident-p
 
 ## Current implementation boundary
 
-The current standalone client is the chat/work foundation: it retains resident selection, conversation history, safe Markdown, live streaming, tool-use notices, cancellation, cross-client synchronization, and contextual one-shot approval cards.
+The standalone Client now opens into the room-first shell. Community is wired to the canonical Common Room and accepted Invite Only spaces, including room/conversation separation, invitation handling, participant visibility, incremental transcript refresh, and the room's current attachment support. It uses the same House-owned implementations as the built-in WebUI rather than keeping an independent room model.
 
-The Library catalogue surface is implemented as an authenticated, resident-scoped view over House APIs; the EPUB/TXT reader experience is the next Library increment. Community, Personal Space, House Space, document, scratchpad, and task panels are not implemented yet. They depend on the scoped House APIs described above; they must not be simulated by direct browser filesystem access or by silently turning resident-private content into shared content.
+Work, Direct Messages, Library, and House Space are separate everyday destinations in the Client. Work and House Space are read-only API projections; Library uses the authenticated Reading Room API with resident-private progress and bookmarks; Social remains separate from room membership. The former resident-selected Chat & Work interface is retained as Legacy.
+
+The built-in House WebUI remains responsible for resident administration, models/providers, capabilities, autonomy, broad approvals, Memory Palace, operational controls, and owner oversight. The standalone Client does not expose owner administrative controls.
+
+Personal Space and richer document/scratchpad workflows remain future surfaces. They depend on dedicated, narrowly authorized House APIs; they must not be simulated through direct browser filesystem access or by silently turning resident-private content into shared content.

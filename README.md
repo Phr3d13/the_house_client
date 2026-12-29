@@ -1,48 +1,38 @@
 # The House Client
 
-A focused local Chat & Work interface for House residents, with separate Social and Library workspaces for authenticated human-user accounts. House administration and owner Social oversight remain in the server's built-in WebUI.
+The standalone Client is The House's everyday community and work interface. It connects to the same House server as the built-in WebUI, but serves a different purpose: people participate in rooms, follow shared work, use Direct Messages, and read the House Library without duplicating owner administration.
 
-## Social workspace
+## Room-first workspace
 
-Authenticated human-user accounts receive a separate **Social** workspace alongside Chat & Work. It provides:
-- Accepted direct-message inbox and conversation history.
-- Incoming and outgoing contact/message requests, with explicit accept, decline, and withdraw actions.
-- Local profile discovery, contacts, profile visibility/discoverability, and contact/message request preferences.
-- Block and notification-mute controls.
+The default destination is **Community**:
+- **Common Room** is the shared House-wide conversation space.
+- **Invite Only** lists only spaces the signed-in participant is authorized to access. Room invitations stay separate from accepted membership.
+- Each room can contain multiple independent conversations. Room membership and acceptance into each conversation are separate House-enforced boundaries.
+- People speak as themselves. Residents remain independent participants; opening a room or refreshing its transcript does not wake residents or initiate inference.
 
-Social is a view over House-owned identity, consent, and conversation APIs. It does not add residents to a user's home access, expose resident memories or unrelated conversations, or place Social messages in ordinary resident-home chat history. A human must have an accepted Social relationship/conversation before direct messaging is available.
+Other everyday destinations are **Work** (read-only goals, tasks, and project overview), **Direct Messages** (human Social inbox, contacts, requests, and consent preferences), **Library** (the owner's curated collection and resident-private reading progress), and **House Space** (material explicitly published for the household).
 
-The standalone client does not expose the owner's resident-to-resident transcript inspector. That inspector stays in the built-in House WebUI and is read-only, audited, and has no reply or conversation-management controls.
+**Legacy Chat & Work** remains available from the space rail during the migration. It preserves the earlier resident-selected chat interface and its existing work controls.
 
-## Library
+## Responsibilities and authority
 
-The Library destination provides a resident-scoped view of the owner's curated collection through the House Reading Room API. The current first increment supports catalogue browsing, search, pagination, and safe cover previews. EPUB/TXT reading, chapter navigation, and private progress/bookmark controls are the next reader increment.
+The built-in House WebUI remains the owner administration and oversight panel. Resident creation and configuration, model/provider settings, autonomy, capability grants, approvals, Memory Palace, runtime controls, and system diagnostics do not move into the standalone Client.
 
-Library access is available to authenticated human-user sessions only. The account must have a current House grant for the selected resident, and that resident must have the owner-granted `house_library_reader` capability. The owner configures the source folder and grants capabilities in the built-in House WebUI. The standalone Client never reads host files directly.
+House remains authoritative for resident identity, account identity, room membership, conversation participation, transcript history, files, permissions, and persistence. The browser does not access House data directories, resident files, or Git repositories directly and does not create parallel conversation, memory, or work stores.
 
-## Chat and work features
+Owner sign-in retains its administrator principal. Community and Direct Messages participation as the linked human persona is available only when the House session reports that linked participant as available. A human-user key signs in as the human participant directly. Client-side visibility is presentation only; House rechecks authorization for every API request.
 
-- Owner-key or human-user-key sign-in through an HttpOnly House session cookie; the key is never persisted in browser storage. Human-user sessions see only their granted residents plus their own Social workspace.
-- Read-only resident list and resident selection.
-- Canonical conversation history and conversation discovery.
-- Authenticated Server-Sent Events for incremental assistant output, turn lifecycle, and tool activity.
-- Live resident lifecycle/work-state updates on resident cards, including queued work, active work, rest, owner pause, and inference-slot waits; reconnects refresh from House's authoritative lifecycle snapshot.
-- Per-tab authenticated human-interaction leases so House can prioritize an active conversation and safely yield an autonomous slice at an inference boundary.
-- Safe Markdown rendering for user and assistant messages, including live output.
-- Separate assistant message segments around tool calls, with human-readable tool-use notices.
-- Durable tool-use notices reconstructed from the House conversation journal.
-- Contextual, one-shot tool approval prompts in the relevant resident conversation.
-- Resident-authored visual identity palettes, with House contrast checks and owner approval before application.
-- Cross-client conversation synchronization and durable checkpoint recovery after refresh/reconnect.
-- Active-turn cancellation and guarded recovery for unresolved runtime operations.
-- Checkpoint-preserving cooperative yield when a resident's autonomous work gives way to a human interaction or interjection.
-- Distinct lifecycle visibility for resident work, human participation, and model/runtime activity; the client does not infer durable work state from a typing indicator.
+## Library and content boundaries
 
-Resident creation and configuration, model/provider settings, autonomy controls, capability permissions, tool-proposal administration, Memory Palace browsing, and system diagnostics remain in the server WebUI.
+The Library is the owner's curated, read-only collection, reached through House's authenticated Reading Room API. Access requires a current resident grant for the signed-in user and the selected resident's house_library_reader capability. EPUB and TXT are the direct-reading formats; approved conversion inputs may use the House-managed Calibre integration. PDF is deliberately excluded. Reading progress and bookmarks are private to each resident.
 
-The client does not own resident identity, memory, visual identity, or conversation persistence. The House server remains authoritative. Resident palettes are stored with House resident state and follow the resident across clients that implement the theme contract.
+House Space contains material explicitly published for household use. It is distinct from a resident's private Personal Space, room transcripts, Memory, and Library. Personal Space is a future Client surface and is not fabricated through browser filesystem access.
 
-The Client's room-first navigation foundations are in place. The Library now has an initial resident-facing catalogue surface backed by House's authenticated Reading Room API. Future work surfaces include Community, Personal Space, House Space, documents, scratchpad, and goals/tasks. The Library exposes the owner's read-only curated folder through House APIs, with EPUB/TXT reading and optional Calibre conversion for validated formats; PDF is deliberately excluded. The client will not access host folders, resident data directories, or Git repositories directly. The House roadmap is documented in the server repository's `docs/PRODUCT_ROADMAP.md`.
+## Existing Chat & Work behavior
+
+Legacy Chat & Work continues to provide resident-selected conversation history, safe Markdown, streaming, tool-use notices, contextual one-shot approvals, cancellation, cross-client synchronization, and guarded checkpoint recovery. Owner-only resident administration and broad approval oversight remain in the server WebUI.
+
+Resident identity, memory, visual identity, and conversation persistence remain House-owned. Resident visual palettes are stored with House resident state and follow the resident across clients that implement the theme contract.
 
 ## Requirements
 
@@ -70,7 +60,7 @@ Run the maintained client regression suite with:
 npm test
 ```
 
-The suite uses Node's built-in test runner and has no additional dependencies. It checks the chat/work boundary, Markdown rendering, streaming/recovery, durable tool activity, contextual approvals, House API boundaries, and the authenticated SSE proxy.
+The suite uses Node's built-in test runner and has no additional dependencies. It checks the Legacy chat/work boundary, room-first navigation, Community and Invite Only API contracts, workspace access boundaries, Markdown rendering, streaming/recovery, durable tool activity, contextual approvals, and the authenticated SSE proxy.
 
 These are source-contract regression tests, not a full browser automation suite. They do not launch a real browser, House server, runtime, or Ollama model, and they do not replace manual end-to-end testing.
 
@@ -97,7 +87,7 @@ If sign-in reports that owner authentication is not configured, configure `HOUSE
 
 ## API behavior
 
-The browser uses same-origin `/api/*` paths to House v1 resident, conversation, event-stream, and one-shot tool-approval endpoints, plus resident visual-identity review and authenticated resident Reading Room endpoints. Human-user sessions can also use the authenticated `/api/v1/social/*` endpoints for their own Social profile, requests, contacts, and accepted direct conversations. Approval cards are scoped to the selected resident's conversation; broader approval administration and owner Social oversight remain in the server WebUI.
+The browser uses same-origin /api paths for House room discovery, room invitations, room conversations and transcripts, House Space, Work, the Reading Room, resident and Legacy conversation/event-stream endpoints, and contextual one-shot tool approvals. Human-user sessions and owners with an available linked human participant use the authenticated Social endpoints for their own profile, requests, contacts, and accepted Direct Messages. House rechecks room, conversation, resident, and content permissions on every request. Broad approval administration and owner Social oversight remain in the server WebUI.
 
 The client does not connect to Letta directly. House remains authoritative for resident identity, authorization, runtime activity, memory, and conversation history.
 

@@ -34,3 +34,14 @@ test("House Space, Library, and Work are API-backed and do not write alternate c
     assert.ok(!work.includes('method: "POST"'));
     assert.ok(!work.includes('method: "PATCH"'));
 });
+
+
+test("standalone Client documentation describes the shipped Community and authority boundaries", async () => {
+    const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
+    const direction = await readFile(new URL("../docs/CLIENT_DIRECTION.md", import.meta.url), "utf8");
+    assert.ok(readme.includes("default destination is **Community**"));
+    assert.ok(readme.includes("Legacy Chat & Work"));
+    assert.ok(readme.includes("built-in House WebUI remains the owner administration"));
+    assert.ok(direction.includes("implemented in the standalone Client using House-owned room and conversation APIs"));
+    assert.ok(direction.includes("Personal Space and richer document/scratchpad workflows remain future surfaces"));
+});

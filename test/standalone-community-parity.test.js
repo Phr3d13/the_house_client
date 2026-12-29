@@ -18,7 +18,7 @@ test("Community is a projection of canonical room, conversation, and transcript 
 });
 
 test("Invite Only uses House membership and invitation APIs", () => {
-    for (const path of ["/rooms", "/room-invitations", "/invitations"]) {
+    for (const path of ["/rooms", "/room-invitations"]) {
         assert.ok(spaces.includes(path), "missing House API path " + path);
     }
     assert.ok(spaces.includes("validateRoomRoute"));

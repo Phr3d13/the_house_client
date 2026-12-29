@@ -34,11 +34,11 @@ test('full-height destination panels keep an explicit scroll boundary', () => {
 });
 
 test('legacy workspace grid is bounded by the viewport and allows its sidebar to shrink', () => {
-  const clientDesignCss = html.match(/<style id="house-client-only-design-system">([\\s\\S]*?)<\\/style>/)?.[1] || '';
-  const appRule = clientDesignCss.match(/\\.app\\s*\\{([^}]*)\\}/)?.[1] || '';
-  const sidebarRule = clientDesignCss.match(/\\.sidebar\\s*\\{([^}]*)\\}/)?.[1] || '';
-  assert.match(appRule, /display:\\s*grid/);
-  assert.match(appRule, /grid-template-rows:\\s*minmax\\(0,\\s*1fr\\)/);
-  assert.match(sidebarRule, /min-height:\\s*0/);
-  assert.match(clientDesignCss, /@media \\(max-width: 760px\\)[\\s\\S]*?grid-template-rows:\\s*auto minmax\\(104px, auto\\) minmax\\(0, 1fr\\)/);
+  const clientDesignCss = html.match(/<style id="house-client-only-design-system">([\s\S]*?)<\/style>/)?.[1] || '';
+  const appRule = clientDesignCss.match(/\.app\s*\{([^}]*)\}/)?.[1] || '';
+  const sidebarRule = clientDesignCss.match(/\.sidebar\s*\{([^}]*)\}/)?.[1] || '';
+  assert.match(appRule, /display:\s*grid/);
+  assert.match(appRule, /grid-template-rows:\s*minmax\(0,\s*1fr\)/);
+  assert.match(sidebarRule, /min-height:\s*0/);
+  assert.match(clientDesignCss, /@media \(max-width: 760px\)[\s\S]*?grid-template-rows:\s*auto minmax\(104px, auto\) minmax\(0, 1fr\)/);
 });

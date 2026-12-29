@@ -39,6 +39,13 @@ test("House Space, Library, and Work are API-backed and do not write alternate c
     assert.ok(!houseSpace.includes('method: "POST"'));
     assert.ok(library.includes("reading-room"));
     assert.ok(library.includes("getParticipantAvailable"));
+    assert.ok(library.includes('"Library access through"'));
+    assert.ok(library.includes('"HUMAN READING"'));
+    assert.ok(library.includes('"Save my place"'));
+    assert.ok(library.includes('"Bookmark my place"'));
+    assert.ok(library.includes("Your progress and bookmarks are saved to your House account."));
+    assert.ok(library.includes("openBook"));
+    assert.ok(!library.includes("participantReaderMode || !selectedItem"));
     assert.ok(work.includes("/goals?limit=100&offset=0"));
     assert.ok(work.includes("/tasks?limit=100&offset=0"));
     assert.ok(!work.includes('method: "POST"'));

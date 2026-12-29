@@ -48,7 +48,7 @@ import { readFile } from "node:fs/promises";
 test("standalone login recognizes both owner and human-user keys", async () => {
   const client = await readFile(new URL("../src/ui/client.js", import.meta.url), "utf8");
   assert.match(client, /apiKey\.startsWith\("house_user_"\) \? "\/api\/auth\/user\/login" : "\/api\/auth\/login"/);
-  assert.match(client, /setAccessRole\\(result\\.data\\?\\.role \\|\\| "owner", result\\.data\\?\\.participant\\)/);
+  assert.match(client, /setAccessRole\(result\.data\?\.role \|\| "owner", result\.data\?\.participant\)/);
 });
 
 test("a valid session exposes an account switch that clears both role-specific sessions", async () => {

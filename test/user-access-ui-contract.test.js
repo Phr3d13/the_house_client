@@ -44,7 +44,7 @@ test('inference metrics and Details share the conversation thread toolbar', () =
 test('standalone client accepts the separate human user key and role-bound session', () => {
   assert.match(client, /apiKey\.startsWith\("house_user_"\)/);
   assert.match(client, /\/api\/auth\/user\/login/);
-  assert.match(client, /setAccessRole\\(session\\.data\\.role, session\\.data\\.participant\\)/);
+  assert.match(client, /setAccessRole\(session\.data\.role, session\.data\.participant\)/);
 });
 
 test('standalone human accounts load and persist their local time zone', () => {

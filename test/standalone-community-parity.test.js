@@ -43,7 +43,7 @@ test("House Space, Library, and Work are API-backed and do not write alternate c
     assert.ok(library.includes('"HUMAN READING"'));
     assert.ok(library.includes('"Save my place"'));
     assert.ok(library.includes('"Bookmark my place"'));
-    assert.ok(library.includes("Your progress and bookmarks are saved to your House account."));
+    assert.ok(library.includes("your progress and bookmarks are saved to your House account"));
     assert.ok(library.includes("openBook"));
     assert.ok(!library.includes("participantReaderMode || !selectedItem"));
     assert.ok(work.includes("/goals?limit=100&offset=0"));

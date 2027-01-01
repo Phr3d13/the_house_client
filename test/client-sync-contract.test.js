@@ -139,13 +139,15 @@ test('conversation history is guarded by the newest thread selection and shows i
   assert.match(client, /historyRevision !== conversationHistoryRevision \|\| conversationHistoryLoadInFlight/);
 });
 
-test('interjection-yield checkpoint messages and partial response bubbles stay hidden', () => {
+test('interjection-yield partial responses remain visible and are marked interrupted', () => {
   const renderer = client.match(/function renderMessage\(message\) \{[\s\S]*?\n\}/)?.[0] || '';
   assert.match(renderer, /metadata\.source === "house_cooperative_yield"/);
   assert.match(renderer, /metadata\.yielded_for_interjection === true/);
-  assert.match(renderer, /existing\?\.remove\(\)/);
-  assert.ok(client.includes('type === "turn.completed" && payload.data?.yielded_for_interjection === true'));
-  assert.ok(client.includes("removeLiveStream(payload.turn_id);"));
+  assert.match(renderer, /messageDiv\.classList\.add\("message-interrupted"\)/);
+  assert.match(renderer, /originLabel\.textContent = "Response interrupted"/);
+  assert.doesNotMatch(renderer, /existing\?\.remove\(\)/);
+  assert.match(client, /stream\.terminalStatus = "interrupted"/);
+  assert.doesNotMatch(client, /if \(type === "turn\.completed" && payload\.data\?\.yielded_for_interjection === true\) \{\s*removeLiveStream/);
 });
 
 test('live responses are static and already-placed stream bubbles are never moved per delta', () => {

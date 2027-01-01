@@ -5,16 +5,17 @@ import { readFile } from 'node:fs/promises';
 const client = await readFile(new URL('../src/ui/client.js', import.meta.url), 'utf8');
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 
-test('standalone chat exposes an explicit safe-boundary work-run interjection action', () => {
-  assert.match(html, /id="interjectBtn"/);
-  assert.match(client, /interjectActiveWorkRun/);
-  assert.match(client, /work-runs/);
-  assert.match(client, /interjections/);
-  assert.match(client, /next work-run boundary/);
+test('the normal composer sends corrections as exact-turn interruptions', () => {
+  assert.doesNotMatch(html, /id="interjectBtn"/);
+  assert.doesNotMatch(client, /interjectActiveWorkRun/);
+  assert.match(client, /async function sendMessage\(\)/);
+  assert.match(client, /activeConversationTurnFor\(targetResidentId, activeConversationId\)/);
+  assert.match(client, /interjection_after_turn_id: interjectionTargetTurnId/);
+  assert.match(client, /TURN_INTERRUPTION_PENDING/);
 });
 
-
-test('paused work-run interjections explain that guidance waits until resume', () => {
-  assert.match(client, /run\.status === "paused"/);
-  assert.match(client, /guidance will be delivered after you resume it/);
+test('the composer remains available during an active response', () => {
+  assert.match(client, /const canInterrupt = Boolean\(activeConversationTurnFor/);
+  assert.match(client, /busy && !canInterrupt/);
+  assert.match(client, /correction; the active response will be interrupted and reconsidered/);
 });

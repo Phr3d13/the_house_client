@@ -13,23 +13,23 @@ const sessionCookies = await readFile(path.join(root, 'src/server/session-cookie
 
 
 
-test('composer places Attach, expanding input, Send, and stacked Interject/Stop in one row', () => {
+test('composer uses normal Send and a full-height Stop control', () => {
   const rowStart = html.indexOf('<div class="composer-input-row">');
   assert.ok(rowStart >= 0, 'composer input row exists');
   const attach = html.indexOf('id="attachImageBtn"', rowStart);
   const input = html.indexOf('id="messageInput"', rowStart);
   const send = html.indexOf('id="sendBtn"', rowStart);
   const stack = html.indexOf('class="composer-side-actions"', rowStart);
-  const interject = html.indexOf('id="interjectBtn"', stack);
   const stop = html.indexOf('id="stopBtn"', stack);
-  assert.ok(attach < input && input < send && send < stack && stack < interject && interject < stop,
-    'composer order is Attach, message, Send, Interject, Stop');
-  assert.match(designSystemCss, /\.composer-side-actions\s*\{[\s\S]*?grid-template-rows:\s*repeat\(2/);
+  assert.ok(attach < input && input < send && send < stack && stack < stop,
+    'composer order is Attach, message, Send, Stop');
+  assert.equal(html.includes('id="interjectBtn"'), false);
+  assert.match(designSystemCss, /\.composer-side-actions\s*\{[\s\S]*?grid-template-rows:\s*minmax\(0,\s*1fr\)/);
   assert.match(designSystemCss, /\.composer-side-actions\s*\{[\s\S]*?height:\s*48px/);
   assert.match(designSystemCss, /\.composer-input-row \.message-input\s*\{[\s\S]*?max-height:\s*min\(240px,\s*38vh\)/);
   assert.match(client, /const resizeComposer = \(\) =>/);
   assert.match(client, /messageInput\.style\.overflowY = messageInput\.scrollHeight > maxHeight \? "auto" : "hidden"/);
-  assert.match(client, /interjectBtn\?\.addEventListener\("click", interjectActiveWorkRun\)/);
+  assert.match(client, /activeConversationTurnFor\(targetResidentId, targetConversationIdAtSend\)/);
 });
 
 test('inference metrics and Details share the conversation thread toolbar', () => {
@@ -125,11 +125,12 @@ test('human prompts display House-owned elapsed timing without a client-owned ti
   assert.ok(!client.includes('updatePromptElapsedTicker('), 'the browser must not run a local elapsed interval');
 });
 
-test('standalone client interjects into the active conversation at a safe response boundary', () => {
-  assert.match(client, /const pendingConversationInterjections = new Set\(\)/);
-  assert.match(client, /source = currentAccessRole === "user" \? "user_interjection" : "owner_interjection"/);
-  assert.match(client, /interjection_after_turn_id: precedingTurnId/);
-  assert.match(client, /next safe inference boundary/);
-  assert.match(client, /pendingConversationInterjections\.delete\(startedMessageId\)/);
-  assert.match(client, /currentAccessRole !== "user"[\s\S]*?work-runs/);
+test('normal composer Send targets the exact active turn for a correction', () => {
+  assert.match(client, /const interjectionTargetTurnId = activeConversationTurnFor\(targetResidentId, targetConversationIdAtSend\)/);
+  assert.match(client, /source: currentAccessRole === "user" \? "user_interjection" : "owner_interjection"/);
+  assert.match(client, /interjection_after_turn_id: interjectionTargetTurnId/);
+  assert.match(client, /TURN_INTERRUPTION_PENDING/);
+  assert.match(client, /busy && !canInterrupt/);
+  assert.doesNotMatch(client, /async function interjectActiveWorkRun\(\)/);
+  assert.equal(html.includes('id="interjectBtn"'), false);
 });

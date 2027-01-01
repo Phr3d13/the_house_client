@@ -198,8 +198,9 @@ test('client proxy preserves authenticated same-origin API access and closes orp
   assert.match(sessionCookies, /delete headers\.origin/);
   assert.doesNotMatch(server, /origin: API_TARGET\.origin|headers\.origin = API_TARGET\.origin/);
   assert.match(server, /namespaceHouseSessionCookiesForClient\([\s\S]*?upstreamResponse\.headers\['set-cookie'\]/);
-  assert.match(server, /res\.once\('close', closeUpstream\)/);
-  assert.match(server, /upstream\.on\('close', \(\) => res\.off\('close', closeUpstream\)\)/);
+  assert.match(server, /trackProxyDownstreamClose\(res,/);
+  assert.match(server, /downstream\.wasClosedBeforeFinish\(\)/);
+  assert.match(server, /upstream\.on\('close', downstream\.cleanup\)/);
 });
 
 test('client static server prevents path traversal while serving the UI module tree', () => {

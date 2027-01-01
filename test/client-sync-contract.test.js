@@ -512,3 +512,15 @@ test('active turn elapsed time is interpolated locally without server heartbeat 
   assert.match(client, /baseElapsed \+ Math\.max\(0, Date\.now\(\) - observedAt\)/);
   assert.match(client, /window\.setInterval\(\(\) => \{\s*if \(document\.hidden\) return;\s*for \(const userMessageId of new Set\(activeTurnMessageByResident\.values\(\)\)\) \{\s*updateTurnElapsedDisplay\(userMessageId\);\s*\}\s*\}, 1000\)/);
 });
+
+test('interjection bubbles render after the exact turn they interrupt', () => {
+  assert.match(client, /function placeInterjectionAfterTargetTurn\(messageElement, targetTurnId\)/);
+  assert.match(client, /timing\.turn_id === targetTurnId/);
+  assert.match(client, /liveTurnStreams\.get\(targetTurnId\)/);
+  assert.match(client, /cursor\.dataset\.streamTurnId === targetTurnId/);
+  assert.match(client, /cursor\.dataset\.toolTurnId === targetTurnId/);
+  assert.match(client, /dataset\.interjectionAfterTurnId = metadata\.interjection_after_turn_id/);
+  assert.match(client, /placeInterjectionAfterTargetTurn\(messageDiv, interjectionTargetTurnId\)/);
+  assert.match(client, /for \(const interjection of chatContainer\.querySelectorAll\("\.message\.user\[data-interjection-after-turn-id\]"\)\)/);
+  assert.match(client, /originLabel\.textContent = "Interjection"/);
+});

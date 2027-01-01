@@ -4561,7 +4561,8 @@ async function sendMessage() {
     if ((!text && selectedFiles.length === 0) || !selectedResidentId || !isResidentActive(selectedResidentId)) return;
 
     const targetResidentId = conversationTargetSelect?.value || selectedResidentId;
-    const interjectionTargetTurnId = activeConversationTurnFor(targetResidentId, activeConversationId);
+    const targetConversationIdAtSend = activeConversationId;
+    const interjectionTargetTurnId = activeConversationTurnFor(targetResidentId, targetConversationIdAtSend);
     const residentBusy = isResidentLoading(selectedResidentId) || sendingResidentIds.has(selectedResidentId) ||
         isResidentLoading(targetResidentId) || sendingResidentIds.has(targetResidentId);
     if (!isResidentActive(targetResidentId) || (residentBusy && !interjectionTargetTurnId)) return;
@@ -4593,7 +4594,7 @@ async function sendMessage() {
     // Freeze the recipient and conversation for this turn. Changing residents
     // while the request is in flight must never retarget or misrender the reply.
     const selectionRevision = residentSelectionRevision;
-    let targetConversationId = activeConversationId;
+    let targetConversationId = targetConversationIdAtSend;
     beginResidentSend(targetResidentId);
     updateSendButton();
 

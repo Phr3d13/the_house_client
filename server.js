@@ -14,6 +14,7 @@ import {
 } from './src/server/session-cookies.js';
 import { isAllowedClientOrigin } from './src/server/client-origin.js';
 import { loadClientConfiguration } from './src/config/client-environment.js';
+import { trackProxyDownstreamClose } from './src/server/proxy-downstream-close.js';
 
 const clientConfiguration = loadClientConfiguration();
 const __filename = fileURLToPath(import.meta.url);
@@ -175,9 +176,6 @@ function proxyApiRequest(req, res) {
   // browser Origin whose scheme may not match House's secure-cookie policy.
   const headers = prepareHouseProxyHeaders(req.headers, API_TARGET.host);
 
-  const closeUpstream = () => {
-    if (upstream && !upstream.destroyed) upstream.destroy();
-  };
   const upstream = apiTransport.request({
     ...API_TLS_OPTIONS,
     protocol: API_TARGET.protocol,
@@ -201,6 +199,13 @@ function proxyApiRequest(req, res) {
     upstreamResponse.pipe(res);
   });
 
+  // A downstream close before the response finishes is an intentional
+  // cancellation: stop the corresponding Core request and classify any
+  // resulting ECONNRESET separately from an unexpected upstream failure.
+  const downstream = trackProxyDownstreamClose(res, () => {
+    if (!upstream.destroyed) upstream.destroy();
+  });
+
   // Bound only the two bootstrap reads. Chat submissions and event streams can
   // legitimately remain open while a resident is working or waiting for a
   // model, so they must not inherit a short global proxy timeout.
@@ -210,18 +215,23 @@ function proxyApiRequest(req, res) {
     });
   }
 
-  // A browser refresh closes the downstream SSE response. Close the
-  // corresponding upstream House request too, rather than leaving an orphaned
-  // event-stream connection alive in the client proxy.
-  res.once('close', closeUpstream);
-
   upstream.on('error', error => {
+    if (downstream.wasClosedBeforeFinish()) {
+      console.debug('[House Client] upstream API request cancelled after downstream close', {
+        method: req.method,
+        path: upstreamPath,
+        code: error.code || null,
+      });
+      downstream.cleanup();
+      return;
+    }
+    downstream.cleanup();
     console.warn('[House Client] upstream API request failed', {
       method: req.method,
       path: upstreamPath,
+      code: error.code || null,
       error: error.message,
     });
-    res.off('close', closeUpstream);
     if (!res.headersSent) {
       res.writeHead(502, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ success: false, error: 'Could not reach The House server', detail: error.message }));
@@ -229,7 +239,7 @@ function proxyApiRequest(req, res) {
       res.destroy(error);
     }
   });
-  upstream.on('close', () => res.off('close', closeUpstream));
+  upstream.on('close', downstream.cleanup);
   req.pipe(upstream);
 }
 
